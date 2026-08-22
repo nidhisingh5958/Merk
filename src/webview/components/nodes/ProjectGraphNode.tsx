@@ -13,6 +13,8 @@ import { formatBytes } from '../../utils/formatBytes';
 export type ProjectGraphNodeData = GraphNodeData & {
   onToggleCollapse: (id: string) => void;
   isSearchMatch: boolean;
+  /** The file matching the active VS Code editor (task section 9). */
+  isActiveFile: boolean;
 };
 
 const ICONS: Record<GraphNodeData['type'], string> = {
@@ -26,12 +28,13 @@ export function ProjectGraphNode({
   data,
   selected,
 }: NodeProps<Node<ProjectGraphNodeData>>): JSX.Element {
-  const { label, type, metadata, isSearchMatch, onToggleCollapse } = data;
+  const { label, type, metadata, isSearchMatch, isActiveFile, onToggleCollapse } = data;
   const canToggle = type === 'directory' && metadata.hasChildren === true;
 
   const classNames = ['project-node', `project-node--${type}`];
   if (selected) classNames.push('project-node--selected');
   if (isSearchMatch) classNames.push('project-node--match');
+  if (isActiveFile) classNames.push('project-node--active-file');
 
   return (
     <div className={classNames.join(' ')}>

@@ -26,7 +26,19 @@ interface DependencyGraphCanvasProps {
   highlightedIds: ReadonlySet<string>;
   incomingIds: ReadonlySet<string>;
   outgoingIds: ReadonlySet<string>;
+  cyclicNodeIds: ReadonlySet<string>;
   cyclicEdgeIds: ReadonlySet<string>;
+  /** "Show cycles only" (task section 13) — a *dim*, not a hard filter
+   * (the task is explicit: "dim unrelated nodes and emphasize cyclic
+   * components", unlike the language/extension/focus filters upstream in
+   * DependencyGraphView, which actually remove nodes/edges before they
+   * ever reach this component). When true, this styling takes over from
+   * the ordinary selection-based dim/highlight below. */
+  dimNonCyclic: boolean;
+  /** The file matching the active VS Code editor (task section 9), or
+   * null. Styled distinctly from `selectedNodeId` — a file can be "the
+   * one you're editing" without being "the one you clicked in Merk". */
+  activeFileNodeId: string | null;
   fitViewRequest: FitViewRequest | null;
 }
 
@@ -56,7 +68,10 @@ function DependencyGraphCanvasInner({
   highlightedIds,
   incomingIds,
   outgoingIds,
+  cyclicNodeIds,
   cyclicEdgeIds,
+  dimNonCyclic,
+  activeFileNodeId,
   fitViewRequest,
 }: DependencyGraphCanvasProps): JSX.Element {
   const { fitView } = useReactFlow();
@@ -80,7 +95,9 @@ function DependencyGraphCanvasInner({
     () =>
       nodes.map((node) => {
         let relation: DependencyGraphNodeData['relation'] = 'none';
-        if (selectedNodeId) {
+        if (dimNonCyclic) {
+          relation = cyclicNodeIds.has(node.id) ? 'none' : 'unrelated';
+        } else if (selectedNodeId) {
           if (node.id === selectedNodeId) {
             relation = 'self';
           } else if (incomingIds.has(node.id)) {
@@ -94,10 +111,24 @@ function DependencyGraphCanvasInner({
         return {
           ...node,
           selected: node.id === selectedNodeId,
-          data: { ...node.data, isSearchMatch: highlightedIds.has(node.id), relation },
+          data: {
+            ...node.data,
+            isSearchMatch: highlightedIds.has(node.id),
+            isActiveFile: node.id === activeFileNodeId,
+            relation,
+          },
         };
       }),
-    [nodes, selectedNodeId, incomingIds, outgoingIds, highlightedIds],
+    [
+      nodes,
+      selectedNodeId,
+      incomingIds,
+      outgoingIds,
+      highlightedIds,
+      dimNonCyclic,
+      cyclicNodeIds,
+      activeFileNodeId,
+    ],
   );
 
   const styledEdges = useMemo<Edge[]>(
@@ -105,7 +136,11 @@ function DependencyGraphCanvasInner({
       edges.map((edge) => {
         const isCyclic = cyclicEdgeIds.has(edge.id);
         const isRelatedToSelection =
-          !selectedNodeId || edge.source === selectedNodeId || edge.target === selectedNodeId;
+          dimNonCyclic ||
+          !selectedNodeId ||
+          edge.source === selectedNodeId ||
+          edge.target === selectedNodeId;
+        const isDimmedForCycles = dimNonCyclic && !isCyclic;
 
         return {
           ...edge,
@@ -115,12 +150,12 @@ function DependencyGraphCanvasInner({
                 strokeDasharray: '4 3',
                 strokeWidth: 2,
               }
-            : !isRelatedToSelection
+            : isDimmedForCycles || !isRelatedToSelection
               ? { opacity: 0.15 }
               : undefined,
         };
       }),
-    [edges, cyclicEdgeIds, selectedNodeId],
+    [edges, cyclicEdgeIds, selectedNodeId, dimNonCyclic],
   );
 
   const handleNodeClick = useCallback<NodeMouseHandler>(

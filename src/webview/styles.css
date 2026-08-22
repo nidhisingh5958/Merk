@@ -484,3 +484,230 @@ button {
   outline: 2px solid var(--vscode-charts-yellow, var(--vscode-focusBorder));
   outline-offset: 1px;
 }
+
+.dependency-node--active-file {
+  border-color: var(--vscode-charts-yellow, #eab308);
+  border-style: dashed;
+}
+
+.project-node--active-file {
+  border-color: var(--vscode-charts-yellow, #eab308);
+  border-style: dashed;
+}
+
+/* ----------------------------------------------------------------------
+ * Node details: action buttons (Part 7)
+ * -------------------------------------------------------------------- */
+
+.node-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.node-details-actions button {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.85em;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-button-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground));
+  cursor: pointer;
+}
+
+.node-details-actions button:hover {
+  background-color: var(
+    --vscode-button-secondaryHoverBackground,
+    var(--vscode-button-hoverBackground)
+  );
+}
+
+/* ----------------------------------------------------------------------
+ * Filter bar (Part 7)
+ * -------------------------------------------------------------------- */
+
+.filter-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  background-color: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.filter-group-title {
+  padding: 0;
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--vscode-descriptionForeground);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.filter-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.9em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filter-count {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+}
+
+/* ----------------------------------------------------------------------
+ * Legend (Part 7)
+ * -------------------------------------------------------------------- */
+
+.graph-legend {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+  background-color: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+.graph-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.graph-legend-swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.legend-swatch--directory {
+  background-color: var(
+    --vscode-list-inactiveSelectionBackground,
+    var(--vscode-editorWidget-background)
+  );
+  border-color: var(--vscode-charts-blue, #3b82f6);
+}
+.legend-swatch--file {
+  background-color: var(--vscode-editorWidget-background);
+}
+.legend-swatch--symlink {
+  background-color: var(--vscode-editorWidget-background);
+  border-style: dashed;
+}
+.legend-swatch--dependency-edge {
+  background-color: var(--vscode-descriptionForeground);
+  border-radius: 50%;
+}
+.legend-swatch--self {
+  border-color: var(--vscode-focusBorder);
+  border-width: 2px;
+}
+.legend-swatch--incoming {
+  border-color: var(--vscode-charts-blue, #3b82f6);
+}
+.legend-swatch--outgoing {
+  border-color: var(--vscode-charts-green, #22c55e);
+}
+.legend-swatch--cycle {
+  border-color: var(--vscode-charts-orange, #f59e0b);
+  border-style: dashed;
+}
+.legend-swatch--unresolved {
+  border-color: var(--vscode-charts-yellow, #eab308);
+  border-style: dashed;
+}
+
+/* ----------------------------------------------------------------------
+ * Dependency controls (Part 7: focus, depth, connected/cycles, history, find path)
+ * -------------------------------------------------------------------- */
+
+.dependency-controls {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  background-color: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+.dependency-controls-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.dependency-controls-label {
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.dependency-controls button,
+.dependency-controls select,
+.dependency-controls input[type='text'] {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85em;
+  border: 1px solid var(--vscode-button-border, var(--vscode-input-border, transparent));
+  border-radius: 3px;
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-input-foreground));
+  cursor: pointer;
+}
+
+.dependency-controls input[type='text'] {
+  cursor: text;
+  background-color: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+
+.dependency-controls button:disabled,
+.dependency-controls select:disabled,
+.dependency-controls input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dependency-controls button:hover:not(:disabled) {
+  background-color: var(
+    --vscode-button-secondaryHoverBackground,
+    var(--vscode-list-hoverBackground)
+  );
+}
+
+.dependency-depth-button--active {
+  border-color: var(--vscode-focusBorder) !important;
+  background-color: var(--vscode-button-background) !important;
+  color: var(--vscode-button-foreground) !important;
+}
+
+.dependency-find-path-result {
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.dependency-find-path-result button {
+  padding: 0.1rem 0.4rem;
+  margin-left: 0.3rem;
+}

@@ -8,6 +8,8 @@ export type NodeRelation = 'self' | 'incoming' | 'outgoing' | 'unrelated' | 'non
  * see ProjectGraphNode.tsx for why these stay out of the pure data model. */
 export type DependencyGraphNodeData = DependencyFlowNodeData & {
   isSearchMatch: boolean;
+  /** The file matching the active VS Code editor (task section 9). */
+  isActiveFile: boolean;
   /** This node's relationship to the currently selected node — 'none' when
    * nothing is selected, in which case every node renders normally. */
   relation: NodeRelation;
@@ -31,6 +33,7 @@ export function DependencyGraphNode({
     importedByCount,
     isPartOfCycle,
     isSearchMatch,
+    isActiveFile,
     relation,
   } = data;
 
@@ -43,6 +46,9 @@ export function DependencyGraphNode({
   }
   if (isPartOfCycle) {
     classNames.push('dependency-node--cycle');
+  }
+  if (isActiveFile) {
+    classNames.push('dependency-node--active-file');
   }
 
   return (

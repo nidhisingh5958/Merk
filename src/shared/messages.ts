@@ -14,9 +14,26 @@
 import type { ScanResult } from '../scanner/types';
 import type { DependencyGraph } from '../dependencies/types';
 
-/** Messages sent from the webview to the extension host. */
+/**
+ * webview:openFile / webview:revealInExplorer (Part 7) carry just the
+ * node's existing stable id (`${rootId}:${relativePath}`) — the same id
+ * every graph node already has, so no webview-side data model needs a new
+ * field for this. The host never trusts it directly: it recovers
+ * (rootId, relativePath) by matching the id's prefix against the
+ * *current* workspace roots (safe — see GraphViewPanel's splitNodeId,
+ * which is not the same thing as blindly splitting on the first ':',
+ * since a root id is itself a URI that can contain colons), then
+ * re-validates the path with resolveWorkspacePath before doing anything
+ * with it — see panels/workspacePath.ts, the actual security boundary.
+ * An id that doesn't match any current root (stale, forged, or the
+ * workspace changed) is simply rejected, never guessed at.
+ */
 export type WebviewToHostMessage =
-  { type: 'webview:ready' } | { type: 'webview:ping' } | { type: 'webview:requestDependencyGraph' };
+  | { type: 'webview:ready' }
+  | { type: 'webview:ping' }
+  | { type: 'webview:requestDependencyGraph' }
+  | { type: 'webview:openFile'; nodeId: string }
+  | { type: 'webview:revealInExplorer'; nodeId: string };
 
 /**
  * host:projectTreeUpdated / host:dependencyGraphUpdated (Part 6, file
@@ -45,4 +62,21 @@ export type HostToWebviewMessage =
   | { type: 'host:projectTreeUpdated'; tree: ScanResult }
   | { type: 'host:dependencyGraph'; graph: DependencyGraph }
   | { type: 'host:dependencyGraphUpdated'; graph: DependencyGraph }
-  | { type: 'host:dependencyGraphError'; message: string };
+  | { type: 'host:dependencyGraphError'; message: string }
+  /**
+   * The active VS Code editor changed. `nodeId` reuses the scanner's
+   * stable ProjectNode/DependencyNode id (they're the same id scheme) —
+   * null when the active file isn't part of the currently-known workspace
+   * tree (an output panel, a file outside every root, nothing open). The
+   * host resolves this via an in-memory lookup against the already-scanned
+   * tree (findNode), never a filesystem scan — see GraphViewPanel.
+   */
+  | { type: 'host:activeFileChanged'; nodeId: string | null }
+  /** "Merk: Focus Current File" — select and frame `nodeId` in Structure mode. */
+  | { type: 'host:focusNode'; nodeId: string }
+  /** "Merk: Show Dependencies/Dependents of Current File" — switch to
+   * Dependency mode (requesting analysis first if it hasn't run yet) and
+   * focus `nodeId`'s neighborhood in `direction`. */
+  | { type: 'host:showDependencyNeighborhood'; nodeId: string; direction: 'incoming' | 'outgoing' }
+  /** "Merk: Reset Graph Filters". */
+  | { type: 'host:resetFilters' };

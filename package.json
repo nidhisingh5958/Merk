@@ -28,12 +28,40 @@
         "command": "merk.openGraphView",
         "title": "Merk: Open Graph View",
         "icon": "$(graph)"
+      },
+      {
+        "command": "merk.focusCurrentFile",
+        "title": "Merk: Focus Current File"
+      },
+      {
+        "command": "merk.showDependenciesOfCurrentFile",
+        "title": "Merk: Show Dependencies of Current File"
+      },
+      {
+        "command": "merk.showDependentsOfCurrentFile",
+        "title": "Merk: Show Dependents of Current File"
+      },
+      {
+        "command": "merk.resetGraphFilters",
+        "title": "Merk: Reset Graph Filters"
       }
     ],
     "menus": {
       "commandPalette": [
         {
           "command": "merk.openGraphView"
+        },
+        {
+          "command": "merk.focusCurrentFile"
+        },
+        {
+          "command": "merk.showDependenciesOfCurrentFile"
+        },
+        {
+          "command": "merk.showDependentsOfCurrentFile"
+        },
+        {
+          "command": "merk.resetGraphFilters"
         }
       ]
     }

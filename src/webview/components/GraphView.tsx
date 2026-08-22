@@ -1,44 +1,80 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ProjectNode, ProjectRoot, ScanResult } from '../../scanner/types';
+import { countByKey, searchItems, type SearchableItem } from '../../graph/navigation';
 import { useProjectGraph } from '../hooks/useProjectGraph';
+import { useGraphKeyboardShortcuts } from '../hooks/useGraphKeyboardShortcuts';
+import { postMessageToHost } from '../vscodeApi';
 import { GraphCanvas, type FitViewRequest } from './GraphCanvas';
+import { GraphFilterPanel, type FilterOption } from './GraphFilterPanel';
+import { GraphLegend } from './GraphLegend';
 import { NodeDetails } from './NodeDetails';
 import { StatusMessage } from './StatusMessage';
 import { Toolbar } from './Toolbar';
 
 interface GraphViewProps {
   tree: ScanResult;
+  /** The file matching the active VS Code editor (task section 9), or null. */
+  activeFileNodeId: string | null;
+  /** "Merk: Focus Current File" (task section 8). */
+  externalFocus: StructureExternalFocus | null;
+  /** Bumped by MerkWorkspace on host:resetFilters. */
+  resetNonce: number;
+}
+
+export interface StructureExternalFocus {
+  nodeId: string;
+  nonce: number;
 }
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
+const LEGEND_ITEMS = [
+  { swatchClassName: 'legend-swatch--directory', label: 'Directory' },
+  { swatchClassName: 'legend-swatch--file', label: 'File' },
+  { swatchClassName: 'legend-swatch--symlink', label: 'Symlink' },
+];
+
+const NODE_TYPE_LABELS: Record<string, string> = {
+  directory: 'Directories',
+  file: 'Files',
+  symlink: 'Symlinks',
+};
+
 /**
  * Owns all graph-page state: which directories are collapsed, which node is
- * selected, the search term, and pending "fit view" requests. Kept out of
- * App.tsx so App.tsx stays a thin state-machine switch (loading/empty/ready)
- * — see App.tsx.
+ * selected, the search term, filters, and pending "fit view" requests. Kept
+ * out of App.tsx so App.tsx stays a thin state-machine switch
+ * (loading/empty/ready) — see App.tsx.
  *
  * No filesystem access happens here or anywhere downstream of it: `tree` is
- * the ProjectNode tree already delivered by the one host:projectTree
- * message, and every interaction (collapsing a directory, searching,
- * selecting a node) just re-derives a view over that same in-memory tree.
+ * the ProjectNode tree already delivered by host:projectTree /
+ * host:projectTreeUpdated, and every interaction (collapsing a directory,
+ * searching, filtering, selecting a node) just re-derives a view over that
+ * same in-memory tree — task section 19's "operate on existing graph data,
+ * never rescan/reparse" applies here exactly as it does in Dependency mode.
  *
- * `tree` can also change *while this component stays mounted* now (Part 6:
+ * `tree` can also change *while this component stays mounted* (Part 6:
  * host:projectTreeUpdated on every incremental file-watcher change) —
  * GraphView itself is never remounted for that, which is what preserves
- * search text, the current mode, and — since GraphCanvas/ReactFlow stays
- * mounted too — pan/zoom for free (React Flow only fits-to-view on first
- * mount, never on a nodes/edges prop update). What genuinely needs
- * reconciling against a new tree is handled explicitly below: a selected
- * node that no longer exists is cleared, and collapsedIds is pruned to
- * drop ids for directories that no longer exist (harmless to leave stale,
- * but this keeps the state honest).
+ * search text, filters, and — since GraphCanvas/ReactFlow stays mounted
+ * too — pan/zoom for free (React Flow only fits-to-view on first mount,
+ * never on a nodes/edges prop update). What genuinely needs reconciling
+ * against a new tree is handled explicitly below: a selected node that no
+ * longer exists is cleared, and collapsedIds is pruned to drop ids for
+ * directories that no longer exist.
  */
-export function GraphView({ tree }: GraphViewProps): JSX.Element {
+export function GraphView({
+  tree,
+  activeFileNodeId,
+  externalFocus,
+  resetNonce,
+}: GraphViewProps): JSX.Element {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [fitViewRequest, setFitViewRequest] = useState<FitViewRequest | null>(null);
+  const [nodeTypeFilter, setNodeTypeFilter] = useState<ReadonlySet<string> | null>(null);
+  const [extensionFilter, setExtensionFilter] = useState<ReadonlySet<string> | null>(null);
 
   const { nodes, edges, error } = useProjectGraph(tree.roots, collapsedIds);
 
@@ -70,19 +106,78 @@ export function GraphView({ tree }: GraphViewProps): JSX.Element {
     }
   }, [nodes, selectedNodeId]);
 
+  // --- filters: generated from the actual project (task section 6) ---
+  const nodeTypeOptions = useMemo<FilterOption[]>(() => {
+    const counts = countByKey(nodes, (n) => n.data.type);
+    return Array.from(counts.entries()).map(([type, count]) => ({
+      key: type,
+      label: NODE_TYPE_LABELS[type] ?? type,
+      count,
+    }));
+  }, [nodes]);
+
+  const extensionOptions = useMemo<FilterOption[]>(() => {
+    const counts = countByKey(nodes, (n) => n.data.metadata.extension);
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([extension, count]) => ({ key: extension, label: `.${extension}`, count }));
+  }, [nodes]);
+
+  const visibleIds = useMemo<Set<string> | null>(() => {
+    if (!nodeTypeFilter && !extensionFilter) {
+      return null;
+    }
+    let ids: Set<string> | null = null;
+    const intersect = (candidate: ReadonlySet<string>): void => {
+      const previous: Set<string> | null = ids;
+      ids =
+        previous === null
+          ? new Set(candidate)
+          : new Set([...previous].filter((id) => candidate.has(id)));
+    };
+    if (nodeTypeFilter) {
+      intersect(new Set(nodes.filter((n) => nodeTypeFilter.has(n.data.type)).map((n) => n.id)));
+    }
+    if (extensionFilter) {
+      intersect(
+        new Set(
+          nodes
+            .filter((n) => extensionFilter.has(n.data.metadata.extension ?? ''))
+            .map((n) => n.id),
+        ),
+      );
+    }
+    return ids;
+  }, [nodes, nodeTypeFilter, extensionFilter]);
+
+  const filteredNodes = useMemo(
+    () => (visibleIds ? nodes.filter((n) => visibleIds.has(n.id)) : nodes),
+    [nodes, visibleIds],
+  );
+  const filteredEdges = useMemo(
+    () =>
+      visibleIds
+        ? edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
+        : edges,
+    [edges, visibleIds],
+  );
+
+  // --- search: upgraded (fuzzy/path/extension matching, task section 7) ---
+  const searchableItems = useMemo<SearchableItem[]>(
+    () =>
+      filteredNodes.map((n) => ({
+        id: n.id,
+        label: n.data.label,
+        path: n.data.path,
+        extension: n.data.metadata.extension,
+      })),
+    [filteredNodes],
+  );
+
   const matchedIds = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) {
-      return EMPTY_IDS;
-    }
-    const matches = new Set<string>();
-    for (const node of nodes) {
-      if (node.data.label.toLowerCase().includes(term)) {
-        matches.add(node.id);
-      }
-    }
-    return matches;
-  }, [nodes, searchTerm]);
+    if (!searchTerm.trim()) return EMPTY_IDS;
+    return new Set(searchItems(searchableItems, searchTerm).map((m) => m.id));
+  }, [searchableItems, searchTerm]);
 
   // Auto-frame whatever the current search matches as they change.
   useEffect(() => {
@@ -112,12 +207,58 @@ export function GraphView({ tree }: GraphViewProps): JSX.Element {
   const handleSelectNode = useCallback((id: string | null) => setSelectedNodeId(id), []);
   const handleCloseDetails = useCallback(() => setSelectedNodeId(null), []);
 
+  const handleResetFilters = useCallback(() => {
+    setSearchTerm('');
+    setNodeTypeFilter(null);
+    setExtensionFilter(null);
+  }, []);
+
+  // host:resetFilters ("Merk: Reset Graph Filters")
+  const isFirstResetRender = resetNonce === 0;
+  useEffect(() => {
+    if (!isFirstResetRender) handleResetFilters();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetNonce]);
+
+  // host:focusNode ("Merk: Focus Current File")
+  useEffect(() => {
+    if (!externalFocus) return;
+    if (!nodes.some((n) => n.id === externalFocus.nodeId)) return;
+    setSelectedNodeId(externalFocus.nodeId);
+    setFitViewRequest({ nodeIds: [externalFocus.nodeId], nonce: externalFocus.nonce });
+  }, [externalFocus, nodes]);
+
+  const handleFocusSelected = useCallback(() => {
+    if (!selectedNodeId) return;
+    const descendantIds = collectDescendantIds(selectedNodeId, filteredNodes);
+    setFitViewRequest({ nodeIds: [selectedNodeId, ...descendantIds], nonce: Date.now() });
+  }, [selectedNodeId, filteredNodes]);
+
+  const handleToggleSelectedCollapse = useCallback(() => {
+    if (selectedNodeId) handleToggleCollapse(selectedNodeId);
+  }, [selectedNodeId, handleToggleCollapse]);
+
+  const handleOpenSelected = useCallback(() => {
+    if (!selectedNodeId) return;
+    const node = filteredNodes.find((n) => n.id === selectedNodeId);
+    if (node && node.data.type !== 'directory') {
+      postMessageToHost({ type: 'webview:openFile', nodeId: selectedNodeId });
+    }
+  }, [selectedNodeId, filteredNodes]);
+
+  useGraphKeyboardShortcuts({
+    onFitView: handleFitView,
+    onClearSelection: () => setSelectedNodeId(null),
+    onOpenSelected: handleOpenSelected,
+    onResetFilters: handleResetFilters,
+  });
+
   if (error) {
     return <StatusMessage message="Unable to analyze this workspace." />;
   }
 
   const selectedNode = selectedNodeId
-    ? nodes.find((node) => node.id === selectedNodeId)?.data
+    ? filteredNodes.find((node) => node.id === selectedNodeId)?.data
     : undefined;
 
   return (
@@ -130,18 +271,41 @@ export function GraphView({ tree }: GraphViewProps): JSX.Element {
         onExpandAll={handleExpandAll}
         onCollapseAll={handleCollapseAll}
       />
+      <div className="filter-bar">
+        <GraphFilterPanel
+          title="Type"
+          options={nodeTypeOptions}
+          selected={nodeTypeFilter}
+          onChange={setNodeTypeFilter}
+        />
+        <GraphFilterPanel
+          title="Extension"
+          options={extensionOptions}
+          selected={extensionFilter}
+          onChange={setExtensionFilter}
+        />
+      </div>
       <div className="graph-view-body">
         <GraphCanvas
-          nodes={nodes}
-          edges={edges}
+          nodes={filteredNodes}
+          edges={filteredEdges}
           selectedNodeId={selectedNodeId}
           onSelectNode={handleSelectNode}
           onToggleCollapse={handleToggleCollapse}
           highlightedIds={matchedIds}
+          activeFileNodeId={activeFileNodeId}
           fitViewRequest={fitViewRequest}
         />
-        {selectedNode && <NodeDetails node={selectedNode} onClose={handleCloseDetails} />}
+        {selectedNode && (
+          <NodeDetails
+            node={selectedNode}
+            onClose={handleCloseDetails}
+            onFocus={handleFocusSelected}
+            onToggleCollapse={handleToggleSelectedCollapse}
+          />
+        )}
       </div>
+      <GraphLegend items={LEGEND_ITEMS} />
     </div>
   );
 }
@@ -159,4 +323,34 @@ function collectDirectoryIds(roots: readonly ProjectRoot[]): string[] {
     }
   }
   return ids;
+}
+
+/** Every id in `nodes` whose ancestry (via parentId) leads back to
+ * `rootId` — used by the "Focus" action to frame a directory's whole
+ * (currently visible) subtree, not just the directory node itself. */
+function collectDescendantIds(
+  rootId: string,
+  nodes: readonly { id: string; data: { parentId: string | null } }[],
+): string[] {
+  const childrenByParent = new Map<string, string[]>();
+  for (const node of nodes) {
+    if (node.data.parentId === null) continue;
+    const list = childrenByParent.get(node.data.parentId);
+    if (list) {
+      list.push(node.id);
+    } else {
+      childrenByParent.set(node.data.parentId, [node.id]);
+    }
+  }
+
+  const result: string[] = [];
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const childId of childrenByParent.get(current) ?? []) {
+      result.push(childId);
+      queue.push(childId);
+    }
+  }
+  return result;
 }

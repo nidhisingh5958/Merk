@@ -1,15 +1,26 @@
 import type { GraphNodeData } from '../../graph';
+import { postMessageToHost } from '../vscodeApi';
 import { formatBytes } from '../utils/formatBytes';
 
 interface NodeDetailsProps {
   node: GraphNodeData;
   onClose: () => void;
+  onFocus: () => void;
+  onToggleCollapse: () => void;
 }
 
 /** Selected-node info panel. Field set depends on node type, per spec:
  * directories show child count, files show extension/size, symlinks just
  * indicate what they are — no dependency information yet. */
-export function NodeDetails({ node, onClose }: NodeDetailsProps): JSX.Element {
+export function NodeDetails({
+  node,
+  onClose,
+  onFocus,
+  onToggleCollapse,
+}: NodeDetailsProps): JSX.Element {
+  const isDirectory = node.type === 'directory';
+  const canToggleCollapse = isDirectory && node.metadata.hasChildren === true;
+
   return (
     <aside className="node-details">
       <div className="node-details-header">
@@ -22,6 +33,31 @@ export function NodeDetails({ node, onClose }: NodeDetailsProps): JSX.Element {
         >
           ×
         </button>
+      </div>
+
+      <div className="node-details-actions">
+        <button type="button" onClick={onFocus}>
+          Focus
+        </button>
+        <button
+          type="button"
+          onClick={() => postMessageToHost({ type: 'webview:revealInExplorer', nodeId: node.id })}
+        >
+          Reveal in Explorer
+        </button>
+        {!isDirectory && (
+          <button
+            type="button"
+            onClick={() => postMessageToHost({ type: 'webview:openFile', nodeId: node.id })}
+          >
+            Open File
+          </button>
+        )}
+        {canToggleCollapse && (
+          <button type="button" onClick={onToggleCollapse}>
+            {node.metadata.isCollapsed ? 'Expand' : 'Collapse'}
+          </button>
+        )}
       </div>
 
       <dl>

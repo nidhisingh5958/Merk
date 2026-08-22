@@ -34,6 +34,8 @@ interface GraphCanvasProps {
   onSelectNode: (id: string | null) => void;
   onToggleCollapse: (id: string) => void;
   highlightedIds: ReadonlySet<string>;
+  /** The file matching the active VS Code editor (task section 9), or null. */
+  activeFileNodeId: string | null;
   fitViewRequest: FitViewRequest | null;
 }
 
@@ -55,6 +57,7 @@ function GraphCanvasInner({
   onSelectNode,
   onToggleCollapse,
   highlightedIds,
+  activeFileNodeId,
   fitViewRequest,
 }: GraphCanvasProps): JSX.Element {
   const { fitView } = useReactFlow();
@@ -85,10 +88,11 @@ function GraphCanvasInner({
         data: {
           ...node.data,
           isSearchMatch: highlightedIds.has(node.id),
+          isActiveFile: node.id === activeFileNodeId,
           onToggleCollapse,
         },
       })),
-    [nodes, selectedNodeId, highlightedIds, onToggleCollapse],
+    [nodes, selectedNodeId, highlightedIds, activeFileNodeId, onToggleCollapse],
   );
 
   const handleNodeClick = useCallback<NodeMouseHandler>(

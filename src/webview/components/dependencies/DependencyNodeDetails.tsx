@@ -3,11 +3,17 @@ import type {
   DependencyNode,
   SupportedLanguage,
 } from '../../../dependencies/types';
+import { postMessageToHost } from '../../vscodeApi';
 
 interface DependencyNodeDetailsProps {
   graph: DependencyGraph;
   node: DependencyNode;
   onClose: () => void;
+  /** "Show incoming/outgoing/both dependencies" (task section 3) — set
+   * the focus direction; DependencyGraphView owns actually applying it. */
+  onShowIncoming: () => void;
+  onShowOutgoing: () => void;
+  onShowBoth: () => void;
 }
 
 const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
@@ -24,6 +30,9 @@ export function DependencyNodeDetails({
   graph,
   node,
   onClose,
+  onShowIncoming,
+  onShowOutgoing,
+  onShowBoth,
 }: DependencyNodeDetailsProps): JSX.Element {
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
   const imports = graph.edges
@@ -45,6 +54,32 @@ export function DependencyNodeDetails({
           aria-label="Close details panel"
         >
           ×
+        </button>
+      </div>
+
+      <div className="node-details-actions">
+        <button
+          type="button"
+          onClick={() => postMessageToHost({ type: 'webview:openFile', nodeId: node.id })}
+        >
+          Open File
+        </button>
+        <button
+          type="button"
+          onClick={() => postMessageToHost({ type: 'webview:revealInExplorer', nodeId: node.id })}
+        >
+          Reveal in Explorer
+        </button>
+      </div>
+      <div className="node-details-actions">
+        <button type="button" onClick={onShowIncoming}>
+          Show Incoming
+        </button>
+        <button type="button" onClick={onShowOutgoing}>
+          Show Outgoing
+        </button>
+        <button type="button" onClick={onShowBoth}>
+          Show Both
         </button>
       </div>
 

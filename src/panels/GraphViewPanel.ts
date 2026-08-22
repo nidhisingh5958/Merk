@@ -17,6 +17,14 @@ import {
 import { createVscodeFileContentReader, IncrementalAnalyzer } from '../dependencies';
 import { interpretBatch, WorkspaceWatcher, type FileChangeEvent } from '../watcher';
 import { logger } from '../utils/logger';
+import { resolveWorkspacePath, splitNodeId } from './workspacePath';
+
+/** A navigation request made (via a VS Code command) before the webview
+ * has an initial project tree to resolve it against — queued and flushed
+ * once scanAndSendProjectTree completes. See flushPendingCommand. */
+type PendingCommand =
+  | { kind: 'focus'; uri: vscode.Uri }
+  | { kind: 'neighborhood'; uri: vscode.Uri; direction: 'incoming' | 'outgoing' };
 
 /**
  * Owns the lifecycle of Merk's single graph webview panel.
@@ -29,7 +37,15 @@ import { logger } from '../utils/logger';
  * seam where that would change.
  */
 export class GraphViewPanel {
-  private static currentPanel: GraphViewPanel | undefined;
+  private static _currentPanel: GraphViewPanel | undefined;
+
+  /** The currently-open panel, if any — read-only from the outside.
+   * extension.ts's "current file" commands use this (after calling
+   * createOrShow, which owns creation/reveal) to reach the instance
+   * methods that do the actual navigation. */
+  public static get currentPanel(): GraphViewPanel | undefined {
+    return GraphViewPanel._currentPanel;
+  }
 
   public static readonly viewType = 'merk.graphView';
 
@@ -56,6 +72,12 @@ export class GraphViewPanel {
    * later never shows stale data. */
   private incrementalAnalyzer: IncrementalAnalyzer | undefined;
 
+  /** Set when a command (e.g. "Focus Current File") fires before the
+   * initial scan has produced a tree to resolve the target file against —
+   * a fresh panel's webview needs time to boot before it can act on
+   * anything. Flushed once scanAndSendProjectTree completes. */
+  private pendingCommand: PendingCommand | undefined;
+
   public static createOrShow(extensionUri: vscode.Uri): void {
     const column = vscode.window.activeTextEditor?.viewColumn;
 
@@ -81,7 +103,7 @@ export class GraphViewPanel {
       },
     );
 
-    GraphViewPanel.currentPanel = new GraphViewPanel(panel, extensionUri);
+    GraphViewPanel._currentPanel = new GraphViewPanel(panel, extensionUri);
   }
 
   private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
@@ -100,6 +122,13 @@ export class GraphViewPanel {
       null,
       this.disposables,
     );
+
+    // Current File Highlighting (Part 7): resolved against the
+    // already-scanned tree (findNode — no filesystem access), so this
+    // costs nothing beyond a small tree walk per editor switch.
+    this.disposables.push(
+      vscode.window.onDidChangeActiveTextEditor((editor) => this.notifyActiveFileChanged(editor)),
+    );
   }
 
   private handleMessage(message: WebviewToHostMessage): void {
@@ -113,6 +142,12 @@ export class GraphViewPanel {
         return;
       case 'webview:requestDependencyGraph':
         void this.provideDependencyGraph();
+        return;
+      case 'webview:openFile':
+        void this.handleOpenFile(message.nodeId);
+        return;
+      case 'webview:revealInExplorer':
+        void this.handleRevealInExplorer(message.nodeId);
         return;
     }
   }
@@ -130,6 +165,8 @@ export class GraphViewPanel {
       this.lastScanResult = tree;
       this.postMessage({ type: 'host:projectTree', tree });
       this.startWatcherIfNeeded();
+      this.notifyActiveFileChanged(vscode.window.activeTextEditor);
+      this.flushPendingCommand();
     } catch (error) {
       logger.error('Workspace scan failed unexpectedly.', error);
     }
@@ -170,6 +207,139 @@ export class GraphViewPanel {
         type: 'host:dependencyGraphError',
         message: 'Unable to analyze dependencies.',
       });
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // VS Code integration: Open File, Reveal in Explorer, commands, and
+  // Current File Highlighting (Part 7).
+  // ----------------------------------------------------------------------
+
+  /**
+   * Opens a file the webview asked for by node id — never trusted
+   * directly. The id is first split back into (rootId, relativePath)
+   * against the *current* workspace roots (splitNodeId), then
+   * re-validated with resolveWorkspacePath, which rejects anything that
+   * would resolve outside the named root, before any real URI is ever
+   * constructed — see workspacePath.ts for the actual security boundary.
+   */
+  private async handleOpenFile(nodeId: string): Promise<void> {
+    const uri = this.resolveValidatedUri(nodeId);
+    if (!uri) {
+      return;
+    }
+    try {
+      const document = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(document, { preview: false });
+    } catch (error) {
+      logger.error(`Failed to open file for node "${nodeId}".`, error);
+    }
+  }
+
+  private async handleRevealInExplorer(nodeId: string): Promise<void> {
+    const uri = this.resolveValidatedUri(nodeId);
+    if (!uri) {
+      return;
+    }
+    await vscode.commands.executeCommand('revealInExplorer', uri);
+  }
+
+  private resolveValidatedUri(nodeId: string): vscode.Uri | undefined {
+    const knownRoots = getWorkspaceScanRoots().map((root) => ({ id: root.id, uri: root.path }));
+    const split = splitNodeId(nodeId, knownRoots);
+    if (!split) {
+      logger.warn(`Rejected a request for unknown node id "${nodeId}".`);
+      return undefined;
+    }
+    const resolution = resolveWorkspacePath(split.rootId, split.relativePath, knownRoots);
+    if (!resolution.ok) {
+      logger.warn(`Rejected a request to open/reveal node "${nodeId}" (${resolution.reason}).`);
+      return undefined;
+    }
+    return vscode.Uri.parse(resolution.uri);
+  }
+
+  /** Resolves a real filesystem URI to the scanner-stable node id for it,
+   * using only the already-scanned tree (findNode) — never a filesystem
+   * scan. Returns null when the file isn't part of any currently-known
+   * workspace root (outside the workspace, or a non-file editor). */
+  private resolveNodeIdForUri(uri: vscode.Uri): string | null {
+    if (!this.lastScanResult) {
+      return null;
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (!folder) {
+      return null;
+    }
+    const relativePath = vscode.workspace.asRelativePath(uri, false);
+    const node = findNode(this.lastScanResult.roots, folder.uri.toString(), relativePath);
+    return node ? node.id : null;
+  }
+
+  private notifyActiveFileChanged(editor: vscode.TextEditor | undefined): void {
+    if (!this.lastScanResult) {
+      return; // nothing to resolve against yet — the initial scan flushes this once it lands
+    }
+    const nodeId = editor ? this.resolveNodeIdForUri(editor.document.uri) : null;
+    this.postMessage({ type: 'host:activeFileChanged', nodeId });
+  }
+
+  /** "Merk: Focus Current File" — called from extension.ts's command
+   * handler with the editor URI captured *before* Merk's panel steals
+   * editor focus. Queues itself if the panel was just created and has no
+   * tree yet. */
+  public focusFileByUri(uri: vscode.Uri): void {
+    if (!this.lastScanResult) {
+      this.pendingCommand = { kind: 'focus', uri };
+      return;
+    }
+    const nodeId = this.resolveNodeIdForUri(uri);
+    if (!nodeId) {
+      void vscode.window.showInformationMessage(
+        'Merk: this file is not part of the current workspace.',
+      );
+      return;
+    }
+    this.postMessage({ type: 'host:focusNode', nodeId });
+  }
+
+  /** "Merk: Show Dependencies/Dependents of Current File". Only resolves
+   * the file against the tree — switching to Dependency mode and (if
+   * needed) requesting analysis is the webview's job once it receives
+   * host:showDependencyNeighborhood, same as any other mode switch. */
+  public showDependencyNeighborhoodByUri(
+    uri: vscode.Uri,
+    direction: 'incoming' | 'outgoing',
+  ): void {
+    if (!this.lastScanResult) {
+      this.pendingCommand = { kind: 'neighborhood', uri, direction };
+      return;
+    }
+    const nodeId = this.resolveNodeIdForUri(uri);
+    if (!nodeId) {
+      void vscode.window.showInformationMessage(
+        'Merk: this file is not part of the current workspace.',
+      );
+      return;
+    }
+    this.postMessage({ type: 'host:showDependencyNeighborhood', nodeId, direction });
+  }
+
+  /** "Merk: Reset Graph Filters". */
+  public resetFilters(): void {
+    this.postMessage({ type: 'host:resetFilters' });
+  }
+
+  private flushPendingCommand(): void {
+    const pending = this.pendingCommand;
+    if (!pending) {
+      return;
+    }
+    this.pendingCommand = undefined;
+    if (pending.kind === 'focus') {
+      this.focusFileByUri(pending.uri);
+    } else {
+      this.showDependencyNeighborhoodByUri(pending.uri, pending.direction);
     }
   }
 
@@ -391,7 +561,7 @@ export class GraphViewPanel {
   }
 
   public dispose(): void {
-    GraphViewPanel.currentPanel = undefined;
+    GraphViewPanel._currentPanel = undefined;
 
     this.panel.dispose();
 
