@@ -26,14 +26,7 @@ export type ArchitecturePattern =
 export type ConfidenceLevel = 'low' | 'medium' | 'high';
 
 export type FrameworkName =
-  | 'flutter'
-  | 'react'
-  | 'nextjs'
-  | 'node'
-  | 'fastapi'
-  | 'django'
-  | 'spring'
-  | 'unknown';
+  'flutter' | 'react' | 'nextjs' | 'node' | 'fastapi' | 'django' | 'spring' | 'unknown';
 
 /** A role a directory can play within a layered architecture. Distinct
  * from ArchitecturePattern: a "domain" directory is evidence usable by

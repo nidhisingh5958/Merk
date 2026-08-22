@@ -13,6 +13,7 @@
  */
 import type { ScanResult } from '../scanner/types';
 import type { DependencyGraph } from '../dependencies/types';
+import type { ArchitectureAnalysis } from '../architecture/types';
 
 /**
  * webview:openFile / webview:revealInExplorer (Part 7) carry just the
@@ -33,7 +34,11 @@ export type WebviewToHostMessage =
   | { type: 'webview:ping' }
   | { type: 'webview:requestDependencyGraph' }
   | { type: 'webview:openFile'; nodeId: string }
-  | { type: 'webview:revealInExplorer'; nodeId: string };
+  | { type: 'webview:revealInExplorer'; nodeId: string }
+  /** Part 8: analyzed lazily, same pattern as requestDependencyGraph —
+   * only triggered once the user actually opens the Architecture panel,
+   * never on every root scan (task section 19). */
+  | { type: 'webview:requestArchitectureAnalysis' };
 
 /**
  * host:projectTreeUpdated / host:dependencyGraphUpdated (Part 6, file
@@ -79,4 +84,13 @@ export type HostToWebviewMessage =
    * focus `nodeId`'s neighborhood in `direction`. */
   | { type: 'host:showDependencyNeighborhood'; nodeId: string; direction: 'incoming' | 'outgoing' }
   /** "Merk: Reset Graph Filters". */
-  | { type: 'host:resetFilters' };
+  | { type: 'host:resetFilters' }
+  /** Part 8: one ArchitectureAnalysis per workspace root (task section
+   * 15 — never combined). Sent in response to
+   * webview:requestArchitectureAnalysis, and again whenever a relevant
+   * incremental update (a tree change, or a dependency-graph update while
+   * architecture analysis is active) makes it stale — the exact same
+   * gating GraphViewPanel already uses for host:dependencyGraphUpdated,
+   * reused rather than invented anew (see GraphViewPanel.processChangeBatch). */
+  | { type: 'host:architectureAnalysis'; analyses: ArchitectureAnalysis[] }
+  | { type: 'host:architectureAnalysisError'; message: string };

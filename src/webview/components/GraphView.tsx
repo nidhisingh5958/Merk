@@ -19,10 +19,20 @@ interface GraphViewProps {
   externalFocus: StructureExternalFocus | null;
   /** Bumped by MerkWorkspace on host:resetFilters. */
   resetNonce: number;
+  /** Set of node ids to highlight and frame, from the Architecture panel's
+   * "click a layer to highlight its files" action (Part 8, task section
+   * 10) — reuses the same highlight styling search matches already use
+   * rather than a new visual treatment or a second graph renderer. */
+  layerHighlight: LayerHighlightRequest | null;
 }
 
 export interface StructureExternalFocus {
   nodeId: string;
+  nonce: number;
+}
+
+export interface LayerHighlightRequest {
+  nodeIds: readonly string[];
   nonce: number;
 }
 
@@ -68,8 +78,10 @@ export function GraphView({
   activeFileNodeId,
   externalFocus,
   resetNonce,
+  layerHighlight,
 }: GraphViewProps): JSX.Element {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
+  const [layerHighlightIds, setLayerHighlightIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [fitViewRequest, setFitViewRequest] = useState<FitViewRequest | null>(null);
@@ -179,6 +191,18 @@ export function GraphView({
     return new Set(searchItems(searchableItems, searchTerm).map((m) => m.id));
   }, [searchableItems, searchTerm]);
 
+  // A fresh search clears any prior layer highlight — the two are
+  // alternative ways of asking "what should be emphasized right now,"
+  // never shown blended together.
+  useEffect(() => {
+    if (searchTerm.trim() && layerHighlightIds.size > 0) {
+      setLayerHighlightIds(EMPTY_IDS);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm]);
+
+  const highlightedIds = matchedIds.size > 0 ? matchedIds : layerHighlightIds;
+
   // Auto-frame whatever the current search matches as they change.
   useEffect(() => {
     if (matchedIds.size > 0) {
@@ -211,6 +235,7 @@ export function GraphView({
     setSearchTerm('');
     setNodeTypeFilter(null);
     setExtensionFilter(null);
+    setLayerHighlightIds(EMPTY_IDS);
   }, []);
 
   // host:resetFilters ("Merk: Reset Graph Filters")
@@ -227,6 +252,19 @@ export function GraphView({
     setSelectedNodeId(externalFocus.nodeId);
     setFitViewRequest({ nodeIds: [externalFocus.nodeId], nonce: externalFocus.nonce });
   }, [externalFocus, nodes]);
+
+  // Architecture panel "highlight this layer" (Part 8, task section 10) —
+  // only the ids that actually exist in the current (possibly filtered)
+  // node set are kept, same defensive pattern as externalFocus above.
+  useEffect(() => {
+    if (!layerHighlight) return;
+    const existing = new Set(nodes.map((n) => n.id));
+    const ids = layerHighlight.nodeIds.filter((id) => existing.has(id));
+    if (ids.length === 0) return;
+    setLayerHighlightIds(new Set(ids));
+    setFitViewRequest({ nodeIds: ids, nonce: layerHighlight.nonce });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layerHighlight]);
 
   const handleFocusSelected = useCallback(() => {
     if (!selectedNodeId) return;
@@ -292,7 +330,7 @@ export function GraphView({
           selectedNodeId={selectedNodeId}
           onSelectNode={handleSelectNode}
           onToggleCollapse={handleToggleCollapse}
-          highlightedIds={matchedIds}
+          highlightedIds={highlightedIds}
           activeFileNodeId={activeFileNodeId}
           fitViewRequest={fitViewRequest}
         />

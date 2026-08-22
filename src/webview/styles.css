@@ -711,3 +711,204 @@ button {
   padding: 0.1rem 0.4rem;
   margin-left: 0.3rem;
 }
+
+/* ----------------------------------------------------------------------
+ * Architecture panel (Part 8)
+ * -------------------------------------------------------------------- */
+
+.architecture-view {
+  height: 100%;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  max-width: 640px;
+}
+
+.architecture-root-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.architecture-root-tab {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.architecture-root-tab--active {
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-list-hoverBackground));
+  border-color: var(--vscode-focusBorder);
+}
+
+.architecture-summary-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.architecture-summary-title h2 {
+  margin: 0;
+}
+
+.architecture-confidence {
+  font-size: 0.8em;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.architecture-confidence--low {
+  background-color: color-mix(in srgb, var(--vscode-charts-red, #e5484d) 25%, transparent);
+  color: var(--vscode-charts-red, #e5484d);
+}
+
+.architecture-confidence--medium {
+  background-color: color-mix(in srgb, var(--vscode-charts-yellow, #e2a336) 25%, transparent);
+  color: var(--vscode-charts-yellow, #e2a336);
+}
+
+.architecture-confidence--high {
+  background-color: color-mix(in srgb, var(--vscode-charts-green, #22c55e) 25%, transparent);
+  color: var(--vscode-charts-green, #22c55e);
+}
+
+.architecture-score-bar {
+  position: relative;
+  margin-top: 0.6rem;
+  height: 1.25rem;
+  border-radius: 4px;
+  background-color: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+  overflow: hidden;
+}
+
+.architecture-score-bar-fill {
+  height: 100%;
+  background-color: var(--vscode-charts-blue, #3b82f6);
+  transition: width 0.2s ease;
+}
+
+.architecture-score-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8em;
+}
+
+.architecture-framework {
+  margin-top: 0.5rem;
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.architecture-explanation {
+  margin-top: 0.5rem;
+  line-height: 1.5;
+}
+
+.architecture-section {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.architecture-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.architecture-layer-diagram {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.architecture-layer-diagram-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.architecture-layer-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 6px;
+  background-color: var(--vscode-editorWidget-background);
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.architecture-layer-box:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.architecture-layer-box--selected {
+  border-color: var(--vscode-focusBorder);
+  border-width: 2px;
+}
+
+.architecture-layer-box-name {
+  font-weight: 500;
+}
+
+.architecture-layer-box-count {
+  font-size: 0.75em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.architecture-layer-arrow {
+  color: var(--vscode-descriptionForeground);
+}
+
+.architecture-evidence-list,
+.architecture-warnings-list,
+.architecture-alternatives-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.architecture-evidence-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.architecture-evidence-check {
+  color: var(--vscode-charts-green, #22c55e);
+}
+
+.architecture-evidence-strength {
+  margin-left: auto;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.architecture-warnings-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  color: var(--vscode-charts-yellow, #e2a336);
+}
+
+.architecture-warning-icon {
+  font-weight: 700;
+}

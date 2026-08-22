@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 import type { ScanResult } from '../../scanner/types';
 import { useHostCommands } from '../hooks/useHostCommands';
+import { ArchitectureView } from './architecture/ArchitectureView';
 import type { DependencyExternalFocus } from './dependencies/DependencyGraphView';
 import { DependencyGraphView } from './dependencies/DependencyGraphView';
-import { GraphView, type StructureExternalFocus } from './GraphView';
+import { GraphView, type LayerHighlightRequest, type StructureExternalFocus } from './GraphView';
 import { ModeSwitcher, type ViewMode } from './ModeSwitcher';
 
 interface MerkWorkspaceProps {
@@ -11,36 +12,42 @@ interface MerkWorkspaceProps {
 }
 
 /**
- * Owns the Structure/Dependencies mode switch, plus (Part 7) the
- * cross-mode coordination that only something above both views can do:
- * VS Code commands and Current File Highlighting arrive here as host
- * messages (useHostCommands) and get turned into mode switches plus a
- * "pending focus" request passed down to whichever view needs it — each
- * view applies its own request once its own data (tree/graph) is ready,
- * so a command fired the instant Merk opens still works correctly.
+ * Owns the Structure/Dependencies/Architecture mode switch, plus (Part 7,
+ * extended in Part 8) the cross-mode coordination that only something
+ * above every view can do: VS Code commands and Current File Highlighting
+ * arrive here as host messages (useHostCommands) and get turned into mode
+ * switches plus a "pending focus" request passed down to whichever view
+ * needs it — each view applies its own request once its own data
+ * (tree/graph) is ready, so a command fired the instant Merk opens still
+ * works correctly.
  *
  * GraphView (Part 4) is rendered completely unmodified in the sense that
  * switching modes never remounts it — toggling visibility via CSS, not
  * unmounting — which is also what makes pan/zoom/filters survive a mode
  * switch "for free" (task section 16).
  *
- * DependencyGraphView is mounted lazily: only once the user switches to
- * Dependency mode for the first time (or a command needs it), which is
- * also the moment useDependencyGraph actually requests analysis. After
- * that first mount it's kept alive (hidden via CSS) so re-visiting
- * Dependencies doesn't re-request analysis for a tree that hasn't changed.
+ * DependencyGraphView and ArchitectureView are both mounted lazily: only
+ * once the user switches to that mode for the first time (or a command
+ * needs it), which is also the moment each one's own data hook actually
+ * requests its analysis. After that first mount each stays alive (hidden
+ * via CSS) so re-visiting a mode never re-requests analysis for data that
+ * hasn't changed.
  */
 export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
   const [mode, setMode] = useState<ViewMode>('structure');
   const [dependenciesMounted, setDependenciesMounted] = useState(false);
+  const [architectureMounted, setArchitectureMounted] = useState(false);
   const [structureFocus, setStructureFocus] = useState<StructureExternalFocus | null>(null);
   const [dependencyFocus, setDependencyFocus] = useState<DependencyExternalFocus | null>(null);
+  const [layerHighlight, setLayerHighlight] = useState<LayerHighlightRequest | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
 
   const handleModeChange = useCallback((next: ViewMode): void => {
     setMode(next);
     if (next === 'dependencies') {
       setDependenciesMounted(true);
+    } else if (next === 'architecture') {
+      setArchitectureMounted(true);
     }
   }, []);
 
@@ -60,6 +67,14 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
     onResetFilters: useCallback(() => setResetNonce((n) => n + 1), []),
   });
 
+  // Architecture panel's "highlight this layer" (Part 8, task section 10):
+  // switch to Structure mode and hand GraphView the real node ids to
+  // highlight/frame — no separate graph renderer, just the existing one.
+  const handleHighlightLayer = useCallback((nodeIds: readonly string[]) => {
+    setMode('structure');
+    setLayerHighlight({ nodeIds, nonce: Date.now() });
+  }, []);
+
   return (
     <div className="merk-workspace">
       <ModeSwitcher mode={mode} onChange={handleModeChange} />
@@ -70,6 +85,7 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
             activeFileNodeId={activeFileNodeId}
             externalFocus={structureFocus}
             resetNonce={resetNonce}
+            layerHighlight={layerHighlight}
           />
         </div>
         {dependenciesMounted && (
@@ -79,6 +95,11 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
               externalFocus={dependencyFocus}
               resetNonce={resetNonce}
             />
+          </div>
+        )}
+        {architectureMounted && (
+          <div className={paneClassName(mode === 'architecture')}>
+            <ArchitectureView onHighlightLayer={handleHighlightLayer} />
           </div>
         )}
       </div>

@@ -16,6 +16,8 @@ import {
 } from '../scanner';
 import { createVscodeFileContentReader, IncrementalAnalyzer } from '../dependencies';
 import { interpretBatch, WorkspaceWatcher, type FileChangeEvent } from '../watcher';
+import { ArchitectureAnalyzer } from '../architecture/ArchitectureAnalyzer';
+import type { ArchitectureAnalysis } from '../architecture/types';
 import { logger } from '../utils/logger';
 import { resolveWorkspacePath, splitNodeId } from './workspacePath';
 
@@ -71,6 +73,15 @@ export class GraphViewPanel {
    * the webview currently has open, so switching back to Dependencies
    * later never shows stale data. */
   private incrementalAnalyzer: IncrementalAnalyzer | undefined;
+
+  /** Created lazily on the first architecture-analysis request, same
+   * pattern as incrementalAnalyzer above. `lastArchitectureAnalyses` is
+   * the served/cached result — kept warm by processChangeBatch once it
+   * exists, so switching back to the Architecture panel never re-triggers
+   * analysis (task section 19's "avoid recomputing on every render",
+   * applied at the host level where the actual work happens). */
+  private architectureAnalyzer: ArchitectureAnalyzer | undefined;
+  private lastArchitectureAnalyses: ArchitectureAnalysis[] | undefined;
 
   /** Set when a command (e.g. "Focus Current File") fires before the
    * initial scan has produced a tree to resolve the target file against —
@@ -143,6 +154,9 @@ export class GraphViewPanel {
       case 'webview:requestDependencyGraph':
         void this.provideDependencyGraph();
         return;
+      case 'webview:requestArchitectureAnalysis':
+        void this.provideArchitectureAnalysis();
+        return;
       case 'webview:openFile':
         void this.handleOpenFile(message.nodeId);
         return;
@@ -206,6 +220,69 @@ export class GraphViewPanel {
       this.postMessage({
         type: 'host:dependencyGraphError',
         message: 'Unable to analyze dependencies.',
+      });
+    }
+  }
+
+  /**
+   * Provides architecture analysis — analyzing fully only the first time
+   * it's requested, same lazy-then-kept-warm pattern as
+   * provideDependencyGraph. Reuses whatever dependency graph already
+   * exists (undefined if the user has never opened Dependency mode) —
+   * never triggers dependency analysis itself (task section 14/19):
+   * architecture analysis works from folder structure alone when no
+   * dependency graph is available yet, just with less evidence.
+   */
+  private async provideArchitectureAnalysis(): Promise<void> {
+    if (!this.lastScanResult) {
+      logger.warn('Architecture analysis requested before a workspace scan completed; ignoring.');
+      return;
+    }
+
+    if (this.architectureAnalyzer && this.lastArchitectureAnalyses) {
+      this.postMessage({
+        type: 'host:architectureAnalysis',
+        analyses: this.lastArchitectureAnalyses,
+      });
+      return;
+    }
+
+    if (!this.architectureAnalyzer) {
+      const rootUrisById = new Map(getWorkspaceScanRoots().map((root) => [root.id, root.path]));
+      this.architectureAnalyzer = new ArchitectureAnalyzer(
+        createVscodeFileContentReader(rootUrisById),
+        {
+          logger,
+        },
+      );
+    }
+    await this.recomputeArchitecture(this.lastScanResult.roots);
+  }
+
+  /**
+   * Re-runs architecture analysis and pushes the fresh result, reusing
+   * whatever dependency-graph snapshot currently exists. Called both from
+   * the initial request above and from processChangeBatch below, whenever
+   * a relevant incremental update makes the cached analysis stale — gated
+   * on `this.architectureAnalyzer` already existing, so a file change
+   * never triggers architecture analysis the user hasn't asked for yet.
+   */
+  private async recomputeArchitecture(roots: readonly ProjectRoot[]): Promise<void> {
+    if (!this.architectureAnalyzer) {
+      return;
+    }
+    try {
+      const analyses = await this.architectureAnalyzer.analyze(
+        roots,
+        this.incrementalAnalyzer?.snapshot(),
+      );
+      this.lastArchitectureAnalyses = analyses;
+      this.postMessage({ type: 'host:architectureAnalysis', analyses });
+    } catch (error) {
+      logger.error('Architecture analysis failed unexpectedly.', error);
+      this.postMessage({
+        type: 'host:architectureAnalysisError',
+        message: 'Unable to analyze architecture.',
       });
     }
   }
@@ -448,33 +525,51 @@ export class GraphViewPanel {
       this.postMessage({ type: 'host:projectTreeUpdated', tree: this.lastScanResult });
     }
 
-    if (!this.incrementalAnalyzer) {
-      return; // dependency analysis was never requested — nothing to keep warm
-    }
+    let dependencyGraphChanged = false;
+    if (this.incrementalAnalyzer) {
+      for (const change of changes) {
+        switch (change.kind) {
+          case 'created':
+          case 'changed':
+            await this.incrementalAnalyzer.fileChanged(change.rootId, change.path, roots);
+            break;
+          case 'deleted':
+            this.incrementalAnalyzer.removePath(change.rootId, change.path, roots);
+            break;
+          case 'renamed':
+            this.incrementalAnalyzer.renamePath(
+              change.rootId,
+              change.fromPath,
+              change.toPath,
+              roots,
+            );
+            break;
+        }
+      }
+      for (const freshRoot of rescannedRoots.values()) {
+        await this.incrementalAnalyzer.analyzeRoot(freshRoot);
+      }
 
-    for (const change of changes) {
-      switch (change.kind) {
-        case 'created':
-        case 'changed':
-          await this.incrementalAnalyzer.fileChanged(change.rootId, change.path, roots);
-          break;
-        case 'deleted':
-          this.incrementalAnalyzer.removePath(change.rootId, change.path, roots);
-          break;
-        case 'renamed':
-          this.incrementalAnalyzer.renamePath(change.rootId, change.fromPath, change.toPath, roots);
-          break;
+      if (changes.length > 0 || rescannedRoots.size > 0) {
+        dependencyGraphChanged = true;
+        this.postMessage({
+          type: 'host:dependencyGraphUpdated',
+          graph: this.incrementalAnalyzer.snapshot(),
+        });
       }
     }
-    for (const freshRoot of rescannedRoots.values()) {
-      await this.incrementalAnalyzer.analyzeRoot(freshRoot);
-    }
 
-    if (changes.length > 0 || rescannedRoots.size > 0) {
-      this.postMessage({
-        type: 'host:dependencyGraphUpdated',
-        graph: this.incrementalAnalyzer.snapshot(),
-      });
+    // Architecture analysis (Part 8) reacts to the same two signals that
+    // already drove the messages above — a structural tree change (new/
+    // removed/renamed file or directory, which can add, remove, or move a
+    // layer directory) or a dependency-graph update (which can change
+    // direction/violation/cycle evidence) — rather than any new gating
+    // logic of its own. A batch that touched neither (e.g. this panel has
+    // no dependency analysis active and nothing in the tree moved) skips
+    // architecture recomputation entirely, and it never runs at all until
+    // the user has requested it once (`this.architectureAnalyzer` set).
+    if (this.architectureAnalyzer && (treeChanged || dependencyGraphChanged)) {
+      await this.recomputeArchitecture(roots as ProjectRoot[]);
     }
   }
 
