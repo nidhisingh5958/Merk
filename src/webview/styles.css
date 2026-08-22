@@ -24,3 +24,14 @@ body {
 .status {
   color: var(--vscode-descriptionForeground);
 }
+
+.tree-json {
+  max-height: 70vh;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 4px;
+  background-color: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 12px);
+}

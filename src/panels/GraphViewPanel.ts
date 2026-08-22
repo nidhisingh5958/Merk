@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { HostToWebviewMessage, WebviewToHostMessage } from '../shared/messages';
+import { createVscodeScannerFileSystem, getWorkspaceScanRoots, WorkspaceScanner } from '../scanner';
 import { logger } from '../utils/logger';
 
 /**
@@ -19,6 +20,7 @@ export class GraphViewPanel {
 
   private readonly panel: vscode.WebviewPanel;
   private readonly extensionUri: vscode.Uri;
+  private readonly scanner: WorkspaceScanner;
   private disposables: vscode.Disposable[] = [];
 
   public static createOrShow(extensionUri: vscode.Uri): void {
@@ -52,6 +54,9 @@ export class GraphViewPanel {
   private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
     this.panel = panel;
     this.extensionUri = extensionUri;
+    // `logger` already matches the scanner's minimal ScannerLogger shape
+    // (info/warn/error), so it's passed straight through with no adapter.
+    this.scanner = new WorkspaceScanner(createVscodeScannerFileSystem(), { logger });
 
     this.panel.webview.html = this.getHtmlForWebview(this.panel.webview);
 
@@ -68,10 +73,27 @@ export class GraphViewPanel {
     switch (message.type) {
       case 'webview:ready':
         logger.info('Graph webview reported ready.');
+        void this.scanAndSendProjectTree();
         return;
       case 'webview:ping':
         this.postMessage({ type: 'host:pong' });
         return;
+    }
+  }
+
+  /**
+   * Runs a workspace scan and forwards the resulting tree to the webview.
+   * Scan failures are logged rather than thrown — a scan problem should
+   * never take down the extension host, and WorkspaceScanner itself already
+   * turns per-file/per-directory errors into ScanResult.errors rather than
+   * exceptions, so this only guards against something unexpected.
+   */
+  private async scanAndSendProjectTree(): Promise<void> {
+    try {
+      const tree = await this.scanner.scan(getWorkspaceScanRoots());
+      this.postMessage({ type: 'host:projectTree', tree });
+    } catch (error) {
+      logger.error('Workspace scan failed unexpectedly.', error);
     }
   }
 
