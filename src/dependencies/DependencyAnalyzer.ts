@@ -1,26 +1,15 @@
 import type { ProjectNode, ProjectRoot, ScannerLogger } from '../scanner/types';
-import { parseDart } from './parsers/dartParser';
-import { parsePython } from './parsers/pythonParser';
-import { parseTypeScript } from './parsers/typescriptParser';
-import type { RawImport, SourceFile } from './parsers/types';
-import {
-  buildFileIndex,
-  resolveDartImport,
-  resolvePythonAbsoluteImport,
-  resolvePythonRelativeImport,
-  resolveTypeScriptImport,
-  type FileIndex,
-} from './resolver';
+import { buildFileOutcome, describeError, parseFile } from './analysis';
+import { findCycles } from './cycles';
+import type { RawImport } from './parsers/types';
+import { buildFileIndex } from './resolver';
 import {
   detectLanguage,
   type DependencyEdge,
   type DependencyGraph,
   type DependencyNode,
-  type FileContentReader,
-  type SupportedLanguage,
-  type UnresolvedDependency,
-  type UnresolvedReason,
 } from './types';
+import type { FileContentReader } from './types';
 
 const noopLogger: ScannerLogger = {
   info: () => undefined,
@@ -44,6 +33,12 @@ export interface DependencyAnalyzerOptions {
  * the same reason: it keeps this class testable with an in-memory fake
  * and free of any `vscode` import (see vscodeAdapter.ts for the one file
  * that isn't).
+ *
+ * This is the *full* analysis path — every supported file gets read,
+ * parsed, and resolved. For the "one file changed, don't redo everything"
+ * path added in Part 6, see IncrementalAnalyzer, which reuses the same
+ * parse/resolve/cycle logic (analysis.ts, cycles.ts) against a persistent
+ * DependencyCache instead of starting from nothing each time.
  */
 export class DependencyAnalyzer {
   private readonly reader: FileContentReader;
@@ -57,7 +52,7 @@ export class DependencyAnalyzer {
   async analyze(roots: readonly ProjectRoot[]): Promise<DependencyGraph> {
     const nodes: DependencyNode[] = [];
     const edges: DependencyEdge[] = [];
-    const unresolved: UnresolvedDependency[] = [];
+    const unresolved: DependencyGraph['unresolvedDependencies'] = [];
     let filesAnalyzed = 0;
 
     for (const root of roots) {
@@ -79,7 +74,13 @@ export class DependencyAnalyzer {
         }
 
         filesAnalyzed++;
-        nodes.push({ id: fileNode.id, path: fileNode.path, language, label: fileNode.name });
+        const sourceNode: DependencyNode = {
+          id: fileNode.id,
+          path: fileNode.path,
+          language,
+          label: fileNode.name,
+        };
+        nodes.push(sourceNode);
 
         let rawImports: RawImport[];
         try {
@@ -89,34 +90,9 @@ export class DependencyAnalyzer {
           continue;
         }
 
-        const seenTargets = new Set<string>();
-        for (const raw of rawImports) {
-          const resolvedPath = resolveImport(language, fileNode.path, raw, fileIndex);
-
-          if (resolvedPath && detectLanguage(resolvedPath)) {
-            const targetId = `${root.id}:${resolvedPath}`;
-            const edgeId = `${fileNode.id}->${targetId}`;
-            if (!seenTargets.has(edgeId)) {
-              seenTargets.add(edgeId);
-              edges.push({
-                id: edgeId,
-                source: fileNode.id,
-                target: targetId,
-                importType: raw.kind,
-                specifier: raw.specifier,
-              });
-            }
-            continue;
-          }
-
-          unresolved.push({
-            sourceId: fileNode.id,
-            specifier: raw.specifier,
-            kind: raw.kind,
-            line: raw.line,
-            reason: classifyUnresolved(language, raw, resolvedPath !== undefined),
-          });
-        }
+        const outcome = buildFileOutcome(root.id, sourceNode, rawImports, fileIndex);
+        edges.push(...outcome.edges);
+        unresolved.push(...outcome.unresolved);
       }
     }
 
@@ -139,7 +115,10 @@ export class DependencyAnalyzer {
   }
 }
 
-function collectSourceFiles(root: ProjectRoot): ProjectNode[] {
+/** Exported for IncrementalAnalyzer.ts (Part 6), which needs the same
+ * "which files in this tree are worth analyzing" filter for its own full
+ * (re-)analysis pass. */
+export function collectSourceFiles(root: ProjectRoot): ProjectNode[] {
   const files: ProjectNode[] = [];
   const visit = (node: ProjectNode): void => {
     if (node.type === 'file') {
@@ -154,146 +133,4 @@ function collectSourceFiles(root: ProjectRoot): ProjectNode[] {
   };
   visit(root);
   return files;
-}
-
-function parseFile(language: SupportedLanguage, file: SourceFile): RawImport[] {
-  switch (language) {
-    case 'typescript':
-    case 'javascript':
-      return parseTypeScript(file);
-    case 'dart':
-      return parseDart(file);
-    case 'python':
-      return parsePython(file);
-  }
-}
-
-function resolveImport(
-  language: SupportedLanguage,
-  fromPath: string,
-  raw: RawImport,
-  files: FileIndex,
-): string | undefined {
-  switch (language) {
-    case 'typescript':
-    case 'javascript':
-      return resolveTypeScriptImport(fromPath, raw.specifier, files);
-    case 'dart':
-      return resolveDartImport(fromPath, raw.specifier, files);
-    case 'python': {
-      const level = raw.relativeLevel ?? 0;
-      if (level > 0) {
-        return resolvePythonRelativeImport(fromPath, level, raw.specifier.slice(level), files);
-      }
-      return resolvePythonAbsoluteImport(raw.specifier, files);
-    }
-  }
-}
-
-/**
- * Best-effort classification for statistics/UI — not a guarantee, just a
- * reasonable guess at *why* an import didn't become an edge.
- */
-function classifyUnresolved(
-  language: SupportedLanguage,
-  raw: RawImport,
-  resolvedToNonSourceFile: boolean,
-): UnresolvedReason {
-  if (resolvedToNonSourceFile) {
-    return 'unsupported-file-type'; // e.g. `import './styles.css'` — the file exists, just isn't a source file we track
-  }
-  switch (language) {
-    case 'typescript':
-    case 'javascript':
-      return raw.specifier.startsWith('.') || raw.specifier.startsWith('/')
-        ? 'not-found'
-        : 'external-package';
-    case 'dart':
-      return raw.specifier.includes(':') ? 'external-package' : 'not-found';
-    case 'python':
-      // A relative import (leading dots) is unambiguously meant to be
-      // local, so failing to resolve it means "not found." An absolute
-      // import is usually stdlib/third-party in practice, so we default
-      // to "external" there rather than "not found" — see resolver.ts's
-      // Python section for what absolute resolution does and doesn't try.
-      return (raw.relativeLevel ?? 0) > 0 ? 'not-found' : 'external-package';
-  }
-}
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Finds circular dependency clusters via Tarjan's strongly-connected-
- * components algorithm — O(V+E), and the standard approach for "does this
- * directed graph have cycles, and which nodes are in them" without
- * enumerating every individual simple cycle (which is exponential in the
- * worst case for a dense graph). Each SCC of size > 1, plus any single
- * node with a direct self-import, is reported as one cycle.
- *
- * Recursive (one stack frame per node in a DFS branch) — fine for
- * realistic projects, but a pathological, very deep linear import chain
- * could exhaust the call stack. Documented as a known limitation rather
- * than solved here; an iterative rewrite is the fix if it's ever hit.
- */
-function findCycles(
-  nodes: readonly DependencyNode[],
-  edges: readonly DependencyEdge[],
-): string[][] {
-  const adjacency = new Map<string, string[]>();
-  for (const node of nodes) {
-    adjacency.set(node.id, []);
-  }
-  for (const edge of edges) {
-    adjacency.get(edge.source)?.push(edge.target);
-  }
-
-  let counter = 0;
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const cycles: string[][] = [];
-
-  const strongConnect = (v: string): void => {
-    indices.set(v, counter);
-    lowlink.set(v, counter);
-    counter++;
-    stack.push(v);
-    onStack.add(v);
-
-    for (const w of adjacency.get(v) ?? []) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-      }
-    }
-
-    if (lowlink.get(v) === indices.get(v)) {
-      const component: string[] = [];
-      let w: string;
-      do {
-        w = stack.pop()!;
-        onStack.delete(w);
-        component.push(w);
-      } while (w !== v);
-
-      const isSelfLoop =
-        component.length === 1 && (adjacency.get(component[0]) ?? []).includes(component[0]);
-      if (component.length > 1 || isSelfLoop) {
-        cycles.push(component.reverse());
-      }
-    }
-  };
-
-  for (const node of nodes) {
-    if (!indices.has(node.id)) {
-      strongConnect(node.id);
-    }
-  }
-
-  return cycles;
 }

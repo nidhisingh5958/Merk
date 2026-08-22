@@ -21,6 +21,11 @@ export type DependencyGraphState =
  * once per session. The `hasRequested` ref is a second, cheap guard
  * against firing the request twice regardless (e.g. under React
  * StrictMode's intentional double-invoke of effects in development).
+ *
+ * host:dependencyGraphUpdated (Part 6) is handled the same way as the
+ * initial host:dependencyGraph — replace `graph` with the new one — no
+ * re-request needed, since the host pushes updates unprompted once
+ * analysis has been requested at least once (see GraphViewPanel).
  */
 export function useDependencyGraph(): DependencyGraphState {
   const [state, setState] = useState<DependencyGraphState>({ status: 'loading' });
@@ -28,7 +33,10 @@ export function useDependencyGraph(): DependencyGraphState {
 
   useEffect(() => {
     const unsubscribe = onHostMessage((message) => {
-      if (message.type === 'host:dependencyGraph') {
+      if (
+        message.type === 'host:dependencyGraph' ||
+        message.type === 'host:dependencyGraphUpdated'
+      ) {
         setState({ status: 'ready', graph: message.graph });
       } else if (message.type === 'host:dependencyGraphError') {
         setState({ status: 'error', message: message.message });

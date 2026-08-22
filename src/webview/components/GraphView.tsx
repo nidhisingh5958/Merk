@@ -22,6 +22,17 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
  * the ProjectNode tree already delivered by the one host:projectTree
  * message, and every interaction (collapsing a directory, searching,
  * selecting a node) just re-derives a view over that same in-memory tree.
+ *
+ * `tree` can also change *while this component stays mounted* now (Part 6:
+ * host:projectTreeUpdated on every incremental file-watcher change) —
+ * GraphView itself is never remounted for that, which is what preserves
+ * search text, the current mode, and — since GraphCanvas/ReactFlow stays
+ * mounted too — pan/zoom for free (React Flow only fits-to-view on first
+ * mount, never on a nodes/edges prop update). What genuinely needs
+ * reconciling against a new tree is handled explicitly below: a selected
+ * node that no longer exists is cleared, and collapsedIds is pruned to
+ * drop ids for directories that no longer exist (harmless to leave stale,
+ * but this keeps the state honest).
  */
 export function GraphView({ tree }: GraphViewProps): JSX.Element {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
@@ -32,6 +43,32 @@ export function GraphView({ tree }: GraphViewProps): JSX.Element {
   const { nodes, edges, error } = useProjectGraph(tree.roots, collapsedIds);
 
   const directoryIds = useMemo(() => collectDirectoryIds(tree.roots), [tree.roots]);
+
+  // Drop collapsed-directory ids that no longer exist in the current tree.
+  useEffect(() => {
+    setCollapsedIds((previous) => {
+      const stillValid = new Set(directoryIds);
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of previous) {
+        if (stillValid.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
+  }, [directoryIds]);
+
+  // If the selected node was deleted (or renamed — see treeUpdater.ts on
+  // why a rename necessarily changes a node's id), clear the selection
+  // gracefully rather than leaving a reference to a node that's gone.
+  useEffect(() => {
+    if (selectedNodeId && !nodes.some((node) => node.id === selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+  }, [nodes, selectedNodeId]);
 
   const matchedIds = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();

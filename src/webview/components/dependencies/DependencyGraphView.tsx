@@ -59,6 +59,17 @@ export function DependencyGraphView(): JSX.Element {
     }
   }, [matchedIds]);
 
+  // host:dependencyGraphUpdated (Part 6) can replace `graph` while this
+  // view stays mounted — DependencyGraphView is never remounted for that
+  // (same reasoning as GraphView.tsx), so a selected file that no longer
+  // exists (deleted, or renamed to a new id) needs to be cleared explicitly
+  // rather than left pointing at a node that's gone.
+  useEffect(() => {
+    if (selectedNodeId && graph && !graph.nodes.some((node) => node.id === selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+  }, [graph, selectedNodeId]);
+
   const handleSelectNode = useCallback((id: string | null) => setSelectedNodeId(id), []);
   const handleCloseDetails = useCallback(() => setSelectedNodeId(null), []);
   const handleFitView = useCallback(() => setFitViewRequest({ nonce: Date.now() }), []);

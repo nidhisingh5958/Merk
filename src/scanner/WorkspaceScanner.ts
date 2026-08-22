@@ -210,14 +210,19 @@ export class WorkspaceScanner {
 
 const TYPE_ORDER: Record<ProjectNodeType, number> = { directory: 0, file: 1, symlink: 2 };
 
-function compareNodes(a: ProjectNode, b: ProjectNode): number {
+/** Exported so treeUpdater.ts (Part 6) can keep incrementally-inserted
+ * siblings in the exact same order a fresh scan would produce, without
+ * duplicating this comparator. */
+export function compareNodes(a: ProjectNode, b: ProjectNode): number {
   if (a.type !== b.type) {
     return TYPE_ORDER[a.type] - TYPE_ORDER[b.type];
   }
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 }
 
-function getExtension(fileName: string): string | undefined {
+/** Exported for the same reason as compareNodes — treeUpdater.ts needs to
+ * compute a new file's extension exactly the way a fresh scan would. */
+export function getExtension(fileName: string): string | undefined {
   const lastDot = fileName.lastIndexOf('.');
   // lastDot <= 0 covers both "no dot" (-1) and a dotfile with no further dot
   // (e.g. ".gitignore"), neither of which has a conventional "extension".

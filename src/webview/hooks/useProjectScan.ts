@@ -10,6 +10,14 @@ import { onHostMessage, postMessageToHost } from '../vscodeApi';
  * scan-level error state to represent here. A separate, later failure mode
  * — the graph transform itself throwing on a malformed tree — is handled
  * where it happens, in useProjectGraph.
+ *
+ * Also handles host:projectTreeUpdated (Part 6, file watching) — pushed by
+ * the host whenever the watcher observes a change, with no request needed
+ * from here. It's treated identically to the initial host:projectTree:
+ * replace `tree` with the new one. GraphView.tsx (downstream) is what
+ * reacts to the *reference* changing — re-deriving the graph, and clearing
+ * the selection if the selected node no longer exists — not this hook,
+ * which only tracks "what's the current tree," not what the UI does with it.
  */
 export type ProjectScanState =
   { status: 'loading' } | { status: 'empty' } | { status: 'ready'; tree: ScanResult };
@@ -19,7 +27,7 @@ export function useProjectScan(): ProjectScanState {
 
   useEffect(() => {
     const unsubscribe = onHostMessage((message) => {
-      if (message.type !== 'host:projectTree') {
+      if (message.type !== 'host:projectTree' && message.type !== 'host:projectTreeUpdated') {
         return;
       }
       const { tree } = message;
