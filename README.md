@@ -77,4 +77,3 @@ npm install
   we ship and load resources from `dist/webview`, following VS Code's webview security
   guidelines — important groundwork before large, potentially untrusted repository data flows
   into this view.
-# Merk
