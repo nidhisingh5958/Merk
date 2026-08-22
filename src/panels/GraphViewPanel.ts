@@ -1,6 +1,12 @@
 import * as vscode from 'vscode';
 import type { HostToWebviewMessage, WebviewToHostMessage } from '../shared/messages';
-import { createVscodeScannerFileSystem, getWorkspaceScanRoots, WorkspaceScanner } from '../scanner';
+import {
+  createVscodeScannerFileSystem,
+  getWorkspaceScanRoots,
+  WorkspaceScanner,
+  type ScanResult,
+} from '../scanner';
+import { createVscodeFileContentReader, DependencyAnalyzer } from '../dependencies';
 import { logger } from '../utils/logger';
 
 /**
@@ -22,6 +28,11 @@ export class GraphViewPanel {
   private readonly extensionUri: vscode.Uri;
   private readonly scanner: WorkspaceScanner;
   private disposables: vscode.Disposable[] = [];
+
+  /** The most recent workspace scan, kept so dependency analysis can reuse
+   * the already-scanned ProjectNode tree instead of scanning the
+   * filesystem again — see analyzeDependencies(). */
+  private lastScanResult: ScanResult | undefined;
 
   public static createOrShow(extensionUri: vscode.Uri): void {
     const column = vscode.window.activeTextEditor?.viewColumn;
@@ -78,6 +89,9 @@ export class GraphViewPanel {
       case 'webview:ping':
         this.postMessage({ type: 'host:pong' });
         return;
+      case 'webview:requestDependencyGraph':
+        void this.analyzeDependencies();
+        return;
     }
   }
 
@@ -91,9 +105,40 @@ export class GraphViewPanel {
   private async scanAndSendProjectTree(): Promise<void> {
     try {
       const tree = await this.scanner.scan(getWorkspaceScanRoots());
+      this.lastScanResult = tree;
       this.postMessage({ type: 'host:projectTree', tree });
     } catch (error) {
       logger.error('Workspace scan failed unexpectedly.', error);
+    }
+  }
+
+  /**
+   * Analyzes dependencies for the *already-scanned* tree — never rescans
+   * the filesystem. A DependencyAnalyzer (and the file-content reader it
+   * needs) is built fresh per request rather than cached on the instance:
+   * workspace folders could in principle change between requests, and
+   * re-deriving the tiny root-URI map from getWorkspaceScanRoots() costs
+   * nothing (no filesystem access, just reads workspaceFolders).
+   */
+  private async analyzeDependencies(): Promise<void> {
+    if (!this.lastScanResult) {
+      logger.warn('Dependency graph requested before a workspace scan completed; ignoring.');
+      return;
+    }
+
+    try {
+      const rootUrisById = new Map(getWorkspaceScanRoots().map((root) => [root.id, root.path]));
+      const analyzer = new DependencyAnalyzer(createVscodeFileContentReader(rootUrisById), {
+        logger,
+      });
+      const graph = await analyzer.analyze(this.lastScanResult.roots);
+      this.postMessage({ type: 'host:dependencyGraph', graph });
+    } catch (error) {
+      logger.error('Dependency analysis failed unexpectedly.', error);
+      this.postMessage({
+        type: 'host:dependencyGraphError',
+        message: 'Unable to analyze dependencies.',
+      });
     }
   }
 

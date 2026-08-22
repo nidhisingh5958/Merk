@@ -1,15 +1,20 @@
 interface ToolbarProps {
   searchTerm: string;
   onSearchChange: (value: string) => void;
+  searchPlaceholder?: string;
   matchCount: number;
   onFitView: () => void;
-  onExpandAll: () => void;
-  onCollapseAll: () => void;
+  /** Structure-mode only — omit both to hide the expand/collapse buttons
+   * entirely (e.g. the dependency graph has no notion of a collapsible
+   * directory), rather than duplicating this component per mode. */
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
 }
 
 export function Toolbar({
   searchTerm,
   onSearchChange,
+  searchPlaceholder = 'Search files and folders…',
   matchCount,
   onFitView,
   onExpandAll,
@@ -22,8 +27,8 @@ export function Toolbar({
           type="text"
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search files and folders…"
-          aria-label="Search the project tree"
+          placeholder={searchPlaceholder}
+          aria-label="Search the graph"
         />
         {searchTerm && (
           <span className="toolbar-search-count">
@@ -35,12 +40,16 @@ export function Toolbar({
         <button type="button" onClick={onFitView}>
           Fit View
         </button>
-        <button type="button" onClick={onExpandAll}>
-          Expand All
-        </button>
-        <button type="button" onClick={onCollapseAll}>
-          Collapse All
-        </button>
+        {onExpandAll && (
+          <button type="button" onClick={onExpandAll}>
+            Expand All
+          </button>
+        )}
+        {onCollapseAll && (
+          <button type="button" onClick={onCollapseAll}>
+            Collapse All
+          </button>
+        )}
       </div>
     </div>
   );

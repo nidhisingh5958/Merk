@@ -1,11 +1,12 @@
-import { GraphView } from './components/GraphView';
+import { MerkWorkspace } from './components/MerkWorkspace';
 import { StatusMessage } from './components/StatusMessage';
 import { useProjectScan } from './hooks/useProjectScan';
 
 /**
  * Root component. Deliberately just a state-machine switch — all the real
- * work (graph transform, layout, interaction) lives in GraphView and below,
- * so this stays easy to scan regardless of how much the graph view grows.
+ * work (mode switching, graph transforms, layout, interaction) lives in
+ * MerkWorkspace and below, so this stays easy to scan regardless of how
+ * much the graph views grow.
  */
 export function App(): JSX.Element {
   const scanState = useProjectScan();
@@ -16,6 +17,6 @@ export function App(): JSX.Element {
     case 'empty':
       return <StatusMessage message="No workspace is currently open." />;
     case 'ready':
-      return <GraphView tree={scanState.tree} />;
+      return <MerkWorkspace tree={scanState.tree} />;
   }
 }

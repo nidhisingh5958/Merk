@@ -68,3 +68,12 @@ export type TreeToGraphOptions = {
    * node itself is still included — only what's inside it is hidden. */
   collapsedIds?: ReadonlySet<string>;
 };
+
+/**
+ * Shared by every layout algorithm in this package (see layout.ts and
+ * dependencyLayout.ts) — a layout's only job is producing one of these per
+ * node id, regardless of which algorithm computed it, which is what keeps
+ * layouts swappable independently of the rendering code that consumes them.
+ */
+export type NodePosition = { x: number; y: number };
+export type LayoutResult = ReadonlyMap<string, NodePosition>;

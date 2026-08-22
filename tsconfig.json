@@ -7,8 +7,16 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],
-    "module": "Node16",
-    "moduleResolution": "Node16",
+    // "Bundler" resolution matches what actually resolves/bundles our
+    // modules at build time (esbuild, in esbuild.js) rather than Node's
+    // own runtime resolver — this file is only ever used for `tsc
+    // --noEmit` type-checking, never for real compilation, so it should
+    // mirror the real toolchain. Node16 resolution (the more "correct"
+    // choice for code Node itself loads directly) rejected dual-published
+    // ESM/CJS packages that ship a single shared .d.ts for both builds
+    // (e.g. @dagrejs/dagre) even though esbuild bundles them correctly.
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "outDir": "dist",
     "rootDir": "src",
     "strict": true,

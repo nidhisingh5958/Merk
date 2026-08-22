@@ -1,5 +1,5 @@
 import { stratify, tree } from 'd3-hierarchy';
-import type { GraphData, GraphNodeData } from './types';
+import type { GraphData, GraphNodeData, LayoutResult, NodePosition } from './types';
 
 /**
  * Automatic top-down tree layout, built on d3-hierarchy's `tree()` — a
@@ -8,11 +8,13 @@ import type { GraphData, GraphNodeData } from './types';
  * general DAG. Kept as its own module (per the task) so the algorithm can
  * be swapped or upgraded later without touching treeToGraph.ts or any
  * rendering code.
+ *
+ * This is specifically the *tree* layout — for the dependency graph, which
+ * is a general directed graph that may contain cycles, see
+ * dependencyLayout.ts instead. `NodePosition`/`LayoutResult` are shared
+ * between both (see types.ts) so the two stay interchangeable from a
+ * rendering caller's point of view.
  */
-
-export type NodePosition = { x: number; y: number };
-
-export type LayoutResult = ReadonlyMap<string, NodePosition>;
 
 export type LayoutOptions = {
   /** Assumed rendered node width, used to size horizontal sibling spacing. */
