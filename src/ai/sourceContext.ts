@@ -29,7 +29,9 @@ export const MAX_TOTAL_SOURCE_CHARS = 12000;
  * ever handed to a file reader — the exclusion happens here, at
  * selection time, not just as a post-hoc filter after reading.
  */
-export function resolveSourceFileTargets(neighborhood: AiNodeNeighborhood | undefined): AiFileRef[] {
+export function resolveSourceFileTargets(
+  neighborhood: AiNodeNeighborhood | undefined,
+): AiFileRef[] {
   if (!neighborhood) {
     return [];
   }

@@ -80,7 +80,10 @@ export function formatContext(context: AiContext): string {
   }
 
   if (context.topConnected && context.topConnected.length > 0) {
-    const lines = ['Most connected files:', ...context.topConnected.map((s) => `  - ${s.path} (degree ${s.degree})`)];
+    const lines = [
+      'Most connected files:',
+      ...context.topConnected.map((s) => `  - ${s.path} (degree ${s.degree})`),
+    ];
     sections.push(lines.join('\n'));
   }
 

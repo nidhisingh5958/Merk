@@ -50,8 +50,7 @@ export type AiErrorReason =
  * raw HTTP status or SDK error dump.
  */
 export type AiGenerateOutcome =
-  | { ok: true; text: string }
-  | { ok: false; reason: AiErrorReason; message: string };
+  { ok: true; text: string } | { ok: false; reason: AiErrorReason; message: string };
 
 export interface AiProvider {
   readonly name: AiProviderName;

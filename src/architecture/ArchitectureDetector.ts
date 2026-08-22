@@ -104,6 +104,7 @@ export function detectArchitecture(
       frameworkEvidence: framework.evidence,
       warnings: [],
       alternatives: buildAlternatives(candidates, undefined),
+      directionConsistency: undefined,
       explanation: buildExplanation('mixed-unknown', [], 'low', false, false),
       analyzedAt,
     };
@@ -132,6 +133,10 @@ export function detectArchitecture(
     frameworkEvidence: framework.evidence,
     warnings: [...boundaryWarnings, ...cycleWarnings],
     alternatives: buildAlternatives(candidates, winner.def.pattern),
+    directionConsistency:
+      winner.def.order && direction.totalRelevant > 0
+        ? { matchingEdges: direction.matchingCount, violatingEdges: direction.violatingCount }
+        : undefined,
     explanation: buildExplanation(
       winner.def.pattern,
       winner.layers,

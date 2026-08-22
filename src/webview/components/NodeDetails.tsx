@@ -7,6 +7,8 @@ interface NodeDetailsProps {
   onClose: () => void;
   onFocus: () => void;
   onToggleCollapse: () => void;
+  /** "Ask Merk about this file" (Part 9, task section 9). */
+  onAskMerk: () => void;
 }
 
 /** Selected-node info panel. Field set depends on node type, per spec:
@@ -17,6 +19,7 @@ export function NodeDetails({
   onClose,
   onFocus,
   onToggleCollapse,
+  onAskMerk,
 }: NodeDetailsProps): JSX.Element {
   const isDirectory = node.type === 'directory';
   const canToggleCollapse = isDirectory && node.metadata.hasChildren === true;
@@ -58,6 +61,9 @@ export function NodeDetails({
             {node.metadata.isCollapsed ? 'Expand' : 'Collapse'}
           </button>
         )}
+        <button type="button" onClick={onAskMerk}>
+          Ask Merk
+        </button>
       </div>
 
       <dl>

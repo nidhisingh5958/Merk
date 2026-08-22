@@ -1,7 +1,11 @@
 import type { ArchitectureAnalysis } from '../architecture/types';
-import type { DependencyGraph } from '../dependencies/types';
+import type { DependencyGraph, DependencyNode } from '../dependencies/types';
 import { findShortestPath } from '../graph/navigation/graphTraversal';
-import { searchItems, type SearchableItem } from '../graph/navigation/graphSearch';
+import {
+  searchItems,
+  type SearchableItem,
+  type SearchMatch,
+} from '../graph/navigation/graphSearch';
 import type { ScanResult } from '../scanner/types';
 import {
   buildArchitectureSummary,
@@ -40,16 +44,29 @@ export function buildContext(
   data: ProjectData,
   options: BuildContextOptions = {},
 ): AiContext {
-  const project = buildProjectSummary(data.scanResult, data.dependencyGraph, data.architectureAnalyses);
+  const project = buildProjectSummary(
+    data.scanResult,
+    data.dependencyGraph,
+    data.architectureAnalyses,
+  );
   const intents = classifyQuestion(question);
 
   const selectedFile =
     options.selectedNodeId && data.dependencyGraph
-      ? buildNodeNeighborhood(options.selectedNodeId, data.dependencyGraph, data.architectureAnalyses)
+      ? buildNodeNeighborhood(
+          options.selectedNodeId,
+          data.dependencyGraph,
+          data.architectureAnalyses,
+        )
       : undefined;
 
   const mentionedEntities = data.dependencyGraph
-    ? resolveMentionedEntities(question, data.dependencyGraph, data.architectureAnalyses, options.selectedNodeId)
+    ? resolveMentionedEntities(
+        question,
+        data.dependencyGraph,
+        data.architectureAnalyses,
+        options.selectedNodeId,
+      )
     : [];
 
   const architecture =
@@ -63,7 +80,9 @@ export function buildContext(
     : undefined;
 
   const topConnected =
-    intents.has('connectivity') && data.dependencyGraph ? buildTopConnected(data.dependencyGraph) : undefined;
+    intents.has('connectivity') && data.dependencyGraph
+      ? buildTopConnected(data.dependencyGraph)
+      : undefined;
 
   return {
     project,
@@ -80,8 +99,10 @@ type QuestionIntent = 'architecture' | 'path' | 'connectivity';
 
 const ARCHITECTURE_KEYWORDS =
   /architecture|clean architecture|\bmvc\b|\bmvvm\b|layered|hexagonal|ports?\s*(and|&)\s*adapters?|feature-first|repository.service|\bframework\b|\bconfidence\b|\bevidence\b|\blayer\b|\bpattern\b/i;
-const PATH_KEYWORDS = /\bpath\b|relationship|\bconnect(s|ion)?\b|\bflow\b|\bfrom\b.+\bto\b|between .+ and/i;
-const CONNECTIVITY_KEYWORDS = /tightly connected|most connected|\bcentral\b|most depended|most important|\bhub\b/i;
+const PATH_KEYWORDS =
+  /\bpath\b|relationship|\bconnect(s|ion)?\b|\bflow\b|\bfrom\b.+\bto\b|between .+ and/i;
+const CONNECTIVITY_KEYWORDS =
+  /tightly connected|most connected|\bcentral\b|most depended|most important|\bhub\b/i;
 
 export function classifyQuestion(question: string): Set<QuestionIntent> {
   const intents = new Set<QuestionIntent>();
@@ -110,7 +131,8 @@ const STOPWORDS = new Set([
   'Ask',
 ]);
 
-const ENTITY_TOKEN_PATTERN = /\b[A-Z][a-zA-Z0-9]*(?:[A-Z][a-zA-Z0-9]*)*\b|\b[\w-]+\.(ts|tsx|js|jsx|dart|py)\b/g;
+const ENTITY_TOKEN_PATTERN =
+  /\b[A-Z][a-zA-Z0-9]*(?:[A-Z][a-zA-Z0-9]*)*\b|\b[\w-]+\.(ts|tsx|js|jsx|dart|py)\b/g;
 
 /** Extracts candidate entity names from the question text (PascalCase-ish
  * identifiers, or filename-looking tokens) and resolves each against the
@@ -125,7 +147,9 @@ export function resolveMentionedEntities(
   architectureAnalyses: readonly ArchitectureAnalysis[],
   excludeNodeId?: string,
 ): AiNodeNeighborhood[] {
-  const candidates = Array.from(new Set(matchEntityTokens(question))).filter((t) => !STOPWORDS.has(t));
+  const candidates = Array.from(new Set(matchEntityTokens(question))).filter(
+    (t) => !STOPWORDS.has(t),
+  );
   if (candidates.length === 0) {
     return [];
   }
@@ -137,12 +161,15 @@ export function resolveMentionedEntities(
     language: n.language,
   }));
 
+  const referencePath = dependencyGraph.nodes.find((n) => n.id === excludeNodeId)?.path;
+  const nodesById = new Map(dependencyGraph.nodes.map((n) => [n.id, n]));
+
   const resolvedIds = new Set<string>();
   const results: AiNodeNeighborhood[] = [];
   for (const token of candidates) {
     if (results.length >= MAX_MENTIONED_ENTITIES) break;
     const matches = searchItems(searchable, token);
-    const best = matches[0];
+    const best = pickBestMatch(matches, nodesById, referencePath);
     if (!best || best.score < ENTITY_MATCH_SCORE_THRESHOLD) continue;
     if (best.id === excludeNodeId || resolvedIds.has(best.id)) continue;
     const neighborhood = buildNodeNeighborhood(best.id, dependencyGraph, architectureAnalyses);
@@ -157,6 +184,49 @@ export function resolveMentionedEntities(
 function matchEntityTokens(question: string): string[] {
   const matches = question.match(ENTITY_TOKEN_PATTERN);
   return matches ?? [];
+}
+
+/**
+ * Disambiguates same-named matches (task section 23's "resolve duplicate
+ * names using path/context" — e.g. two files both plausibly named
+ * "index.ts"): among every match tied for the top score, prefers whichever
+ * one's directory is closest to the currently-selected file's directory,
+ * rather than an arbitrary array-order tie-break. Falls back to the
+ * first-listed tied match when there's no selection to disambiguate
+ * against, which is still deterministic.
+ */
+function pickBestMatch(
+  matches: readonly SearchMatch[],
+  nodesById: ReadonlyMap<string, DependencyNode>,
+  referencePath: string | undefined,
+): SearchMatch | undefined {
+  if (matches.length === 0) {
+    return undefined;
+  }
+  const topScore = matches[0].score;
+  const tied = matches.filter((m) => m.score === topScore);
+  if (tied.length === 1 || !referencePath) {
+    return tied[0];
+  }
+  const referenceDir = referencePath.split('/').slice(0, -1);
+  let best = tied[0];
+  let bestOverlap = -1;
+  for (const match of tied) {
+    const path = nodesById.get(match.id)?.path;
+    if (!path) continue;
+    const overlap = commonPrefixLength(referenceDir, path.split('/').slice(0, -1));
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      best = match;
+    }
+  }
+  return best;
+}
+
+function commonPrefixLength(a: readonly string[], b: readonly string[]): number {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
 }
 
 /** Computes a concrete dependency path via the same BFS shortest-path

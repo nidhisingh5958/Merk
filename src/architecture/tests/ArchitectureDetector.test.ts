@@ -33,6 +33,10 @@ describe('detectArchitecture — Clean Architecture', () => {
       'presentation',
     ]);
     expect(result.warnings).toEqual([]);
+    // domain -> core isn't counted: 'core' is an optional role, not part of
+    // clean-architecture's defined order — only presentation->domain and
+    // domain->data are measured.
+    expect(result.directionConsistency).toEqual({ matchingEdges: 2, violatingEdges: 0 });
     expect(result.evidence.some((e) => e.type === 'folder-structure')).toBe(true);
     expect(result.evidence.some((e) => e.type === 'dependency-direction')).toBe(true);
     expect(result.explanation).toContain('Clean Architecture');
@@ -103,6 +107,8 @@ describe('detectArchitecture — MVC', () => {
     const result = detectArchitecture(root, undefined, unknownFramework);
     expect(result.architecture).toBe('mvc');
     expect(result.layers.map((l) => l.role).sort()).toEqual(['controllers', 'models', 'views']);
+    // MVC has no defined direction order, so there's nothing to measure.
+    expect(result.directionConsistency).toBeUndefined();
   });
 });
 
@@ -222,6 +228,7 @@ describe('detectArchitecture — Mixed/Unknown', () => {
     expect(result.confidence).toBe('low');
     expect(result.layers).toEqual([]);
     expect(result.explanation).toContain('could not identify a dominant architecture pattern');
+    expect(result.directionConsistency).toBeUndefined();
   });
 });
 

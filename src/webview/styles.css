@@ -349,13 +349,38 @@ button {
   display: none;
 }
 
-.mode-switcher {
+.merk-workspace-topbar {
   flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-right: 0.75rem;
+  background-color: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.ask-merk-open-button {
+  flex: none;
+  margin-bottom: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+}
+
+.ask-merk-open-button:hover {
+  background-color: var(--vscode-button-hoverBackground);
+}
+
+.mode-switcher {
+  flex: 1;
   display: flex;
   gap: 0.25rem;
   padding: 0.4rem 0.75rem 0;
-  background-color: var(--vscode-sideBar-background, var(--vscode-editor-background));
-  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  min-width: 0;
 }
 
 .mode-switcher-tab {
@@ -911,4 +936,233 @@ button {
 
 .architecture-warning-icon {
   font-weight: 700;
+}
+
+/* ----------------------------------------------------------------------
+ * Ask Merk (Part 9)
+ * -------------------------------------------------------------------- */
+
+.ask-merk-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 360px;
+  max-width: 90vw;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  border-left: 1px solid var(--vscode-panel-border, transparent);
+  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.15);
+  z-index: 10;
+}
+
+.ask-merk-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.ask-merk-header h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.ask-merk-close {
+  border: none;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+}
+
+.ask-merk-close:hover {
+  background-color: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.ask-merk-context-note {
+  flex: none;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  overflow-wrap: anywhere;
+}
+
+.ask-merk-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ask-merk-empty {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.ask-merk-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ask-merk-question {
+  font-weight: 600;
+}
+
+.ask-merk-thinking {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
+.ask-merk-error {
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.ask-merk-cancelled {
+  color: var(--vscode-descriptionForeground);
+}
+
+.ask-merk-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 6px;
+  background-color: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.ask-merk-answer-label {
+  font-size: 0.75em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.ask-merk-answer-text {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.ask-merk-source-indicator {
+  font-size: 0.8em;
+  color: var(--vscode-charts-yellow, #e2a336);
+}
+
+.ask-merk-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.ask-merk-references button {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8em;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  cursor: pointer;
+}
+
+.ask-merk-suggestions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0 0.9rem 0.6rem;
+}
+
+.ask-merk-suggestions button {
+  text-align: left;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.85em;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-editorWidget-background);
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.ask-merk-suggestions button:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.ask-merk-composer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.9rem;
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.ask-merk-source-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85em;
+}
+
+.ask-merk-source-warning {
+  font-size: 0.78em;
+  color: var(--vscode-charts-yellow, #e2a336);
+}
+
+.ask-merk-source-hint {
+  font-size: 0.78em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.ask-merk-composer textarea {
+  resize: vertical;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.9em;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+
+.ask-merk-composer textarea:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.ask-merk-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ask-merk-actions button {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+}
+
+.ask-merk-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ask-merk-actions button:first-child {
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
 }

@@ -14,6 +14,8 @@
 import type { ScanResult } from '../scanner/types';
 import type { DependencyGraph } from '../dependencies/types';
 import type { ArchitectureAnalysis } from '../architecture/types';
+import type { AiErrorReason } from '../ai/AiProvider';
+import type { GraphReference } from '../ai/types';
 
 /**
  * webview:openFile / webview:revealInExplorer (Part 7) carry just the
@@ -38,7 +40,32 @@ export type WebviewToHostMessage =
   /** Part 8: analyzed lazily, same pattern as requestDependencyGraph —
    * only triggered once the user actually opens the Architecture panel,
    * never on every root scan (task section 19). */
-  | { type: 'webview:requestArchitectureAnalysis' };
+  | { type: 'webview:requestArchitectureAnalysis' }
+  /**
+   * Part 9 — "Ask Merk". `selectedNodeId` is the node currently selected
+   * in whichever graph mode the question was asked from (undefined for a
+   * general question with nothing selected) — the host builds context
+   * around it, never the webview (see AiAssistant/contextBuilder, which
+   * are pure and vscode-free). `includeSourceContext` is the explicit,
+   * per-question opt-in (task sections 3/13): when true, the host reads
+   * and attaches the selected file's own content plus its immediate
+   * dependency neighbors (after the secret-file filter), never the whole
+   * repository, and never anything at all when this is false/omitted —
+   * the default.
+   */
+  | {
+      type: 'webview:askMerk';
+      question: string;
+      selectedNodeId?: string;
+      includeSourceContext?: boolean;
+    }
+  /** Cancels whichever Ask Merk request is currently in flight for this
+   * panel (task section 19's "allow the user to cancel"). A no-op if
+   * nothing is in flight. */
+  | { type: 'webview:cancelAiRequest' }
+  /** "New conversation" (task section 20) — drops this session's AI
+   * conversation history only; touches nothing else. */
+  | { type: 'webview:newAiConversation' };
 
 /**
  * host:projectTreeUpdated / host:dependencyGraphUpdated (Part 6, file
@@ -93,4 +120,27 @@ export type HostToWebviewMessage =
    * gating GraphViewPanel already uses for host:dependencyGraphUpdated,
    * reused rather than invented anew (see GraphViewPanel.processChangeBatch). */
   | { type: 'host:architectureAnalysis'; analyses: ArchitectureAnalysis[] }
-  | { type: 'host:architectureAnalysisError'; message: string };
+  | { type: 'host:architectureAnalysisError'; message: string }
+  /**
+   * Part 9 — the answer to a webview:askMerk request. `question` is
+   * echoed back so the UI can pair this response with the right entry in
+   * its transcript even if the user changed the input box in the
+   * meantime. `references` are already-resolved real graph node ids —
+   * see graphReferences.ts's reliability boundary, never ids the model
+   * invented. `sourceFilesSent` lists exactly which file paths were
+   * included as source-code context for *this* answer (empty when
+   * includeSourceContext was false) — the UI's "clear indication that
+   * source code is being sent" (task section 3) reads directly off this,
+   * not off client-side guesswork about what the host might have sent.
+   */
+  | {
+      type: 'host:aiResponse';
+      question: string;
+      text: string;
+      references: GraphReference[];
+      sourceFilesSent: string[];
+    }
+  | { type: 'host:aiError'; question: string; reason: AiErrorReason; message: string }
+  /** "Merk: Ask Merk" command (task section 8) — opens/focuses the Ask
+   * Merk panel. Carries no question; the user types one in the webview. */
+  | { type: 'host:openAskMerk' };

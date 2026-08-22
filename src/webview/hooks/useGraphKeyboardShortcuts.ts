@@ -5,6 +5,11 @@ export interface GraphKeyboardShortcutHandlers {
   onClearSelection?: () => void;
   onOpenSelected?: () => void;
   onResetFilters?: () => void;
+  /** "Ask Merk about the selected file" (Part 9, task section 8's
+   * keyboard-shortcut requirement). Omitted (rather than a no-op) when
+   * nothing is selected, so the shortcut simply does nothing in that
+   * case instead of opening a contextless panel from a keystroke. */
+  onAskMerk?: () => void;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -17,7 +22,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
 /**
  * Graph-local keyboard shortcuts (task section 18): F = Fit View,
  * Escape = clear selection, Enter = open the selected file, R = reset
- * filters. Deliberately plain `window` keydown handling inside the
+ * filters, A = Ask Merk about the selected file (Part 9). Deliberately
+ * plain `window` keydown handling inside the
  * webview, *not* VS Code keybindings (contributes.keybindings) — single
  * letters like these would clash with ordinary typing and every other use
  * of the same keys throughout the editor if registered globally, which is
@@ -54,6 +60,11 @@ export function useGraphKeyboardShortcuts(handlers: GraphKeyboardShortcutHandler
         case 'r':
         case 'R':
           current.onResetFilters?.();
+          break;
+        case 'a':
+        case 'A':
+          if (!current.onAskMerk) return;
+          current.onAskMerk();
           break;
         default:
           return;

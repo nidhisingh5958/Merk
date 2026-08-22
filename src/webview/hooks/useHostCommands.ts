@@ -5,6 +5,9 @@ export interface HostCommandHandlers {
   onFocusNode?: (nodeId: string) => void;
   onShowDependencyNeighborhood?: (nodeId: string, direction: 'incoming' | 'outgoing') => void;
   onResetFilters?: () => void;
+  /** "Merk: Ask Merk" command (task section 8) fired from the Command
+   * Palette while Merk is already open. */
+  onOpenAskMerk?: () => void;
 }
 
 /**
@@ -41,6 +44,9 @@ export function useHostCommands(handlers: HostCommandHandlers): {
           return;
         case 'host:resetFilters':
           handlersRef.current.onResetFilters?.();
+          return;
+        case 'host:openAskMerk':
+          handlersRef.current.onOpenAskMerk?.();
           return;
         default:
           return;

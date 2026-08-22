@@ -72,6 +72,8 @@ interface DependencyGraphViewProps {
   externalFocus: DependencyExternalFocus | null;
   /** Bumped by MerkWorkspace on host:resetFilters ("Merk: Reset Graph Filters"). */
   resetNonce: number;
+  /** "Ask Merk about this file" (Part 9, task section 9). */
+  onAskMerk: (presetNode: { nodeId: string; path: string }) => void;
 }
 
 /**
@@ -87,6 +89,7 @@ export function DependencyGraphView({
   activeFileNodeId,
   externalFocus,
   resetNonce,
+  onAskMerk,
 }: DependencyGraphViewProps): JSX.Element {
   const state = useDependencyGraph();
   const graph = state.status === 'ready' ? state.graph : undefined;
@@ -330,11 +333,17 @@ export function DependencyGraphView({
     if (selectedNodeId) postMessageToHost({ type: 'webview:openFile', nodeId: selectedNodeId });
   }, [selectedNodeId]);
 
+  const handleAskMerkAboutSelected = useCallback(() => {
+    const node = graph?.nodes.find((n) => n.id === selectedNodeId);
+    if (node) onAskMerk({ nodeId: node.id, path: node.path });
+  }, [graph, selectedNodeId, onAskMerk]);
+
   useGraphKeyboardShortcuts({
     onFitView: handleFitView,
     onClearSelection: () => selectNode(null),
     onOpenSelected: handleOpenSelected,
     onResetFilters: handleResetFilters,
+    onAskMerk: selectedNodeId ? handleAskMerkAboutSelected : undefined,
   });
 
   if (state.status === 'loading') {
@@ -432,6 +441,7 @@ export function DependencyGraphView({
               setDirection('both');
               setDepth('all');
             }}
+            onAskMerk={handleAskMerkAboutSelected}
           />
         )}
       </div>

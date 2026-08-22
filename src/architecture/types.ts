@@ -124,6 +124,13 @@ export interface ArchitectureAnalysis {
   frameworkEvidence: readonly FrameworkEvidence[];
   warnings: readonly ArchitectureWarning[];
   alternatives: readonly Alternative[];
+  /** Raw counts behind the "dependency direction matches expected
+   * layering" evidence item — undefined when the winning pattern has no
+   * defined direction (e.g. MVC) or there were no cross-layer edges to
+   * measure at all. Kept separate from the summarized `evidence` text so
+   * a consumer (see health/architectureHealth.ts, Part 10) can compute a
+   * real percentage instead of parsing prose. */
+  directionConsistency?: { matchingEdges: number; violatingEdges: number };
   /** Deterministic, template-generated prose summarizing the evidence —
    * see explanation.ts. No LLM involved (task section 13: explicitly
    * deferred to a later phase). */

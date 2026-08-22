@@ -1,4 +1,9 @@
-import type { AiGenerateOutcome, AiGenerateRequest, AiProvider, AiProviderName } from '../AiProvider';
+import type {
+  AiGenerateOutcome,
+  AiGenerateRequest,
+  AiProvider,
+  AiProviderName,
+} from '../AiProvider';
 
 export interface OpenAiProviderConfig {
   apiKey: string;
@@ -98,7 +103,11 @@ export class OpenAIProvider implements AiProvider {
     try {
       body = await response.json();
     } catch {
-      return { ok: false, reason: 'malformed-response', message: 'OpenAI returned an unreadable response.' };
+      return {
+        ok: false,
+        reason: 'malformed-response',
+        message: 'OpenAI returned an unreadable response.',
+      };
     }
 
     const text = extractOpenAiText(body);

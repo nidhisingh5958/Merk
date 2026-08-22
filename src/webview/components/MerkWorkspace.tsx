@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { ScanResult } from '../../scanner/types';
 import { useHostCommands } from '../hooks/useHostCommands';
+import { AskMerkPanel, type AskMerkPresetNode } from './ai/AskMerkPanel';
 import { ArchitectureView } from './architecture/ArchitectureView';
 import type { DependencyExternalFocus } from './dependencies/DependencyGraphView';
 import { DependencyGraphView } from './dependencies/DependencyGraphView';
@@ -13,7 +14,7 @@ interface MerkWorkspaceProps {
 
 /**
  * Owns the Structure/Dependencies/Architecture mode switch, plus (Part 7,
- * extended in Part 8) the cross-mode coordination that only something
+ * extended in Parts 8/9) the cross-mode coordination that only something
  * above every view can do: VS Code commands and Current File Highlighting
  * arrive here as host messages (useHostCommands) and get turned into mode
  * switches plus a "pending focus" request passed down to whichever view
@@ -32,6 +33,12 @@ interface MerkWorkspaceProps {
  * requests its analysis. After that first mount each stays alive (hidden
  * via CSS) so re-visiting a mode never re-requests analysis for data that
  * hasn't changed.
+ *
+ * Ask Merk (Part 9) is rendered here too, alongside the mode panes rather
+ * than inside any one of them, since a question can be asked with no
+ * selection at all (the toolbar button / Command Palette path) or with a
+ * node selected in either Structure or Dependency mode — one panel, one
+ * piece of state, regardless of which view opened it.
  */
 export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
   const [mode, setMode] = useState<ViewMode>('structure');
@@ -42,6 +49,11 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
   const [layerHighlight, setLayerHighlight] = useState<LayerHighlightRequest | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
 
+  const [askMerkOpen, setAskMerkOpen] = useState(false);
+  const [askMerkPresetNode, setAskMerkPresetNode] = useState<AskMerkPresetNode | undefined>(
+    undefined,
+  );
+
   const handleModeChange = useCallback((next: ViewMode): void => {
     setMode(next);
     if (next === 'dependencies') {
@@ -49,6 +61,11 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
     } else if (next === 'architecture') {
       setArchitectureMounted(true);
     }
+  }, []);
+
+  const handleOpenAskMerk = useCallback((presetNode?: AskMerkPresetNode) => {
+    setAskMerkPresetNode(presetNode);
+    setAskMerkOpen(true);
   }, []);
 
   const { activeFileNodeId } = useHostCommands({
@@ -65,11 +82,14 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
       [],
     ),
     onResetFilters: useCallback(() => setResetNonce((n) => n + 1), []),
+    onOpenAskMerk: useCallback(() => handleOpenAskMerk(undefined), [handleOpenAskMerk]),
   });
 
-  // Architecture panel's "highlight this layer" (Part 8, task section 10):
-  // switch to Structure mode and hand GraphView the real node ids to
-  // highlight/frame — no separate graph renderer, just the existing one.
+  // Architecture panel's "highlight this layer" (Part 8, task section 10)
+  // and Ask Merk's "[Focus X]"/"[Show Path]" reference buttons (Part 9,
+  // task section 10) both resolve to the same thing: highlight/frame a
+  // set of real node ids in the Structure graph — one mechanism, two
+  // callers.
   const handleHighlightLayer = useCallback((nodeIds: readonly string[]) => {
     setMode('structure');
     setLayerHighlight({ nodeIds, nonce: Date.now() });
@@ -77,7 +97,16 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
 
   return (
     <div className="merk-workspace">
-      <ModeSwitcher mode={mode} onChange={handleModeChange} />
+      <div className="merk-workspace-topbar">
+        <ModeSwitcher mode={mode} onChange={handleModeChange} />
+        <button
+          type="button"
+          className="ask-merk-open-button"
+          onClick={() => handleOpenAskMerk(undefined)}
+        >
+          Ask Merk
+        </button>
+      </div>
       <div className="merk-workspace-body">
         <div className={paneClassName(mode === 'structure')}>
           <GraphView
@@ -86,6 +115,7 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
             externalFocus={structureFocus}
             resetNonce={resetNonce}
             layerHighlight={layerHighlight}
+            onAskMerk={handleOpenAskMerk}
           />
         </div>
         {dependenciesMounted && (
@@ -94,6 +124,7 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
               activeFileNodeId={activeFileNodeId}
               externalFocus={dependencyFocus}
               resetNonce={resetNonce}
+              onAskMerk={handleOpenAskMerk}
             />
           </div>
         )}
@@ -101,6 +132,14 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
           <div className={paneClassName(mode === 'architecture')}>
             <ArchitectureView onHighlightLayer={handleHighlightLayer} />
           </div>
+        )}
+        {askMerkOpen && (
+          <AskMerkPanel
+            open={askMerkOpen}
+            onClose={() => setAskMerkOpen(false)}
+            presetNode={askMerkPresetNode}
+            onOpenReference={handleHighlightLayer}
+          />
         )}
       </div>
     </div>

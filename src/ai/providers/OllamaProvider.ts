@@ -1,4 +1,9 @@
-import type { AiGenerateOutcome, AiGenerateRequest, AiProvider, AiProviderName } from '../AiProvider';
+import type {
+  AiGenerateOutcome,
+  AiGenerateRequest,
+  AiProvider,
+  AiProviderName,
+} from '../AiProvider';
 
 export interface OllamaProviderConfig {
   /** The normal local Ollama endpoint by default — but this class never
@@ -63,14 +68,22 @@ export class OllamaProvider implements AiProvider {
       };
     }
     if (!response.ok) {
-      return { ok: false, reason: 'unknown', message: `Ollama request failed (HTTP ${response.status}).` };
+      return {
+        ok: false,
+        reason: 'unknown',
+        message: `Ollama request failed (HTTP ${response.status}).`,
+      };
     }
 
     let body: unknown;
     try {
       body = await response.json();
     } catch {
-      return { ok: false, reason: 'malformed-response', message: 'Ollama returned an unreadable response.' };
+      return {
+        ok: false,
+        reason: 'malformed-response',
+        message: 'Ollama returned an unreadable response.',
+      };
     }
 
     const text = extractOllamaText(body);

@@ -42,7 +42,11 @@ export function resolveReferences(
 
   const references: GraphReference[] = found
     .slice(0, MAX_REFERENCES)
-    .map(({ candidate }): GraphReference => ({ kind: 'node', nodeId: candidate.nodeId, label: candidate.label }));
+    .map(({ candidate }): GraphReference => ({
+      kind: 'node',
+      nodeId: candidate.nodeId,
+      label: candidate.label,
+    }));
 
   return references;
 }
@@ -78,7 +82,10 @@ function indexOfWholeWord(text: string, word: string): number {
  * clickable reference in the answer, which keeps reference resolution
  * consistent with what the model was actually told about. */
 export function candidatesFromContext(context: AiContext): ReferenceCandidate[] {
-  const neighborhoods = [...(context.selectedFile ? [context.selectedFile] : []), ...context.mentionedEntities];
+  const neighborhoods = [
+    ...(context.selectedFile ? [context.selectedFile] : []),
+    ...context.mentionedEntities,
+  ];
   return neighborhoods.map((n) => ({ nodeId: n.nodeId, label: labelFromPath(n.path) }));
 }
 

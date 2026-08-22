@@ -18,7 +18,12 @@ import { createVscodeFileContentReader, IncrementalAnalyzer } from '../dependenc
 import { interpretBatch, WorkspaceWatcher, type FileChangeEvent } from '../watcher';
 import { ArchitectureAnalyzer } from '../architecture/ArchitectureAnalyzer';
 import type { ArchitectureAnalysis } from '../architecture/types';
+import { AiAssistant } from '../ai/AiAssistant';
+import { buildNodeNeighborhood } from '../ai/AiContext';
+import type { ProjectData } from '../ai/contextBuilder';
+import { resolveSourceFileTargets, truncateSourceFiles } from '../ai/sourceContext';
 import { logger } from '../utils/logger';
+import { createConfiguredAiProvider } from './aiProviderFactory';
 import { resolveWorkspacePath, splitNodeId } from './workspacePath';
 
 /** A navigation request made (via a VS Code command) before the webview
@@ -83,13 +88,22 @@ export class GraphViewPanel {
   private architectureAnalyzer: ArchitectureAnalyzer | undefined;
   private lastArchitectureAnalyses: ArchitectureAnalysis[] | undefined;
 
+  /** Created lazily on the first Ask Merk question (Part 9), same pattern
+   * as the other analyzers above — this instance is what carries this
+   * session's conversation history (task section 20). */
+  private aiAssistant: AiAssistant | undefined;
+  /** The in-flight Ask Merk request's cancellation handle, if any — set
+   * just before calling AiAssistant.ask() and cleared once it settles;
+   * webview:cancelAiRequest aborts it (task section 19). */
+  private aiRequestController: AbortController | undefined;
+
   /** Set when a command (e.g. "Focus Current File") fires before the
    * initial scan has produced a tree to resolve the target file against —
    * a fresh panel's webview needs time to boot before it can act on
    * anything. Flushed once scanAndSendProjectTree completes. */
   private pendingCommand: PendingCommand | undefined;
 
-  public static createOrShow(extensionUri: vscode.Uri): void {
+  public static createOrShow(context: vscode.ExtensionContext): void {
     const column = vscode.window.activeTextEditor?.viewColumn;
 
     if (GraphViewPanel.currentPanel) {
@@ -106,7 +120,7 @@ export class GraphViewPanel {
         // Restricting resource roots to dist/webview means the webview can
         // never load arbitrary files from the user's disk or workspace —
         // only the compiled UI bundle we ship.
-        localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist', 'webview')],
+        localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview')],
         // Large graphs are expensive to re-render; keeping the webview alive
         // in the background avoids rebuilding state every time the panel
         // loses focus. Revisit if memory becomes a concern for huge repos.
@@ -114,12 +128,15 @@ export class GraphViewPanel {
       },
     );
 
-    GraphViewPanel._currentPanel = new GraphViewPanel(panel, extensionUri);
+    GraphViewPanel._currentPanel = new GraphViewPanel(panel, context);
   }
 
-  private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
+  private constructor(
+    panel: vscode.WebviewPanel,
+    private readonly context: vscode.ExtensionContext,
+  ) {
     this.panel = panel;
-    this.extensionUri = extensionUri;
+    this.extensionUri = context.extensionUri;
     // `logger` already matches the scanner's minimal ScannerLogger shape
     // (info/warn/error), so it's passed straight through with no adapter.
     this.scanner = new WorkspaceScanner(createVscodeScannerFileSystem(), { logger });
@@ -162,6 +179,19 @@ export class GraphViewPanel {
         return;
       case 'webview:revealInExplorer':
         void this.handleRevealInExplorer(message.nodeId);
+        return;
+      case 'webview:askMerk':
+        void this.handleAskMerk(
+          message.question,
+          message.selectedNodeId,
+          message.includeSourceContext,
+        );
+        return;
+      case 'webview:cancelAiRequest':
+        this.aiRequestController?.abort();
+        return;
+      case 'webview:newAiConversation':
+        this.aiAssistant?.newConversation();
         return;
     }
   }
@@ -288,6 +318,139 @@ export class GraphViewPanel {
   }
 
   // ----------------------------------------------------------------------
+  // Ask Merk (Part 9)
+  // ----------------------------------------------------------------------
+
+  /**
+   * Handles one Ask Merk question: gathers already-computed project data
+   * (never triggers a scan, dependency analysis, or architecture analysis
+   * of its own — task section 19), optionally reads a bounded, filtered
+   * set of source files when the user explicitly opted in, builds/reuses
+   * this panel's single AiAssistant, and posts back either
+   * host:aiResponse or host:aiError. Never throws to its caller — every
+   * failure path (including an unexpected exception) ends in a
+   * host:aiError message instead.
+   */
+  private async handleAskMerk(
+    question: string,
+    selectedNodeId: string | undefined,
+    includeSourceContext: boolean | undefined,
+  ): Promise<void> {
+    if (!this.lastScanResult) {
+      this.postMessage({
+        type: 'host:aiError',
+        question,
+        reason: 'unknown',
+        message: 'Merk has not finished scanning the workspace yet.',
+      });
+      return;
+    }
+
+    const dependencyGraph = this.incrementalAnalyzer?.snapshot();
+    const projectData: ProjectData = {
+      scanResult: this.lastScanResult,
+      dependencyGraph,
+      architectureAnalyses: this.lastArchitectureAnalyses ?? [],
+    };
+
+    const controller = new AbortController();
+    this.aiRequestController = controller;
+
+    try {
+      const sourceFiles =
+        includeSourceContext && selectedNodeId && dependencyGraph
+          ? await this.readSourceContextFor(selectedNodeId, dependencyGraph)
+          : [];
+
+      this.aiAssistant ??= new AiAssistant();
+      const provider = await createConfiguredAiProvider(this.context.secrets);
+
+      const result = await this.aiAssistant.ask(question, provider, projectData, {
+        selectedNodeId,
+        sourceFiles,
+        signal: controller.signal,
+      });
+
+      if (result.outcome.ok) {
+        this.postMessage({
+          type: 'host:aiResponse',
+          question,
+          text: result.outcome.text,
+          references: result.references,
+          sourceFilesSent: sourceFiles.map((f) => f.path),
+        });
+      } else {
+        this.postMessage({
+          type: 'host:aiError',
+          question,
+          reason: result.outcome.reason,
+          message: result.outcome.message,
+        });
+      }
+    } catch (error) {
+      logger.error('Ask Merk request failed unexpectedly.', error);
+      this.postMessage({
+        type: 'host:aiError',
+        question,
+        reason: 'unknown',
+        message: 'Something went wrong answering that question.',
+      });
+    } finally {
+      if (this.aiRequestController === controller) {
+        this.aiRequestController = undefined;
+      }
+    }
+  }
+
+  /**
+   * Reads the selected file's own content plus its immediate dependency
+   * neighbors (already secret-filtered and size-capped by
+   * resolveSourceFileTargets/truncateSourceFiles — see sourceContext.ts)
+   * — the only file-content reading Ask Merk ever does, and only when the
+   * user explicitly turned source-code context on for this question
+   * (task sections 3/13/14). Reuses the same FileContentReader used for
+   * dependency analysis; every target's (rootId, relativePath) is
+   * recovered via splitNodeId against the *current* workspace roots, the
+   * same validated path this file already uses for Open File/Reveal in
+   * Explorer.
+   */
+  private async readSourceContextFor(
+    selectedNodeId: string,
+    dependencyGraph: NonNullable<ReturnType<IncrementalAnalyzer['snapshot']>>,
+  ) {
+    const neighborhood = buildNodeNeighborhood(
+      selectedNodeId,
+      dependencyGraph,
+      this.lastArchitectureAnalyses ?? [],
+    );
+    const targets = resolveSourceFileTargets(neighborhood);
+    if (targets.length === 0) {
+      return [];
+    }
+
+    const knownRoots = getWorkspaceScanRoots().map((root) => ({ id: root.id, uri: root.path }));
+    const rootUrisById = new Map(getWorkspaceScanRoots().map((root) => [root.id, root.path]));
+    const reader = createVscodeFileContentReader(rootUrisById);
+
+    const readFiles: { path: string; content: string }[] = [];
+    for (const target of targets) {
+      const split = splitNodeId(target.nodeId, knownRoots);
+      if (!split) {
+        continue;
+      }
+      try {
+        const content = await reader.readText(split.rootId, split.relativePath);
+        readFiles.push({ path: target.path, content });
+      } catch (error) {
+        logger.warn(
+          `Ask Merk: could not read "${target.path}" for source context: ${String(error)}`,
+        );
+      }
+    }
+    return truncateSourceFiles(readFiles);
+  }
+
+  // ----------------------------------------------------------------------
   // VS Code integration: Open File, Reveal in Explorer, commands, and
   // Current File Highlighting (Part 7).
   // ----------------------------------------------------------------------
@@ -405,6 +568,11 @@ export class GraphViewPanel {
   /** "Merk: Reset Graph Filters". */
   public resetFilters(): void {
     this.postMessage({ type: 'host:resetFilters' });
+  }
+
+  /** "Merk: Ask Merk" (task section 8). */
+  public openAskMerk(): void {
+    this.postMessage({ type: 'host:openAskMerk' });
   }
 
   private flushPendingCommand(): void {
@@ -658,6 +826,7 @@ export class GraphViewPanel {
   public dispose(): void {
     GraphViewPanel._currentPanel = undefined;
 
+    this.aiRequestController?.abort();
     this.panel.dispose();
 
     while (this.disposables.length) {

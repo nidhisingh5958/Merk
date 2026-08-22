@@ -44,6 +44,18 @@
       {
         "command": "merk.resetGraphFilters",
         "title": "Merk: Reset Graph Filters"
+      },
+      {
+        "command": "merk.askMerk",
+        "title": "Merk: Ask Merk"
+      },
+      {
+        "command": "merk.setOpenAiApiKey",
+        "title": "Merk: Set OpenAI API Key"
+      },
+      {
+        "command": "merk.clearOpenAiApiKey",
+        "title": "Merk: Clear OpenAI API Key"
       }
     ],
     "menus": {
@@ -62,8 +74,41 @@
         },
         {
           "command": "merk.resetGraphFilters"
+        },
+        {
+          "command": "merk.askMerk"
+        },
+        {
+          "command": "merk.setOpenAiApiKey"
+        },
+        {
+          "command": "merk.clearOpenAiApiKey"
         }
       ]
+    },
+    "configuration": {
+      "title": "Merk",
+      "properties": {
+        "merk.ai.provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "ollama"
+          ],
+          "default": "openai",
+          "description": "Which AI provider Ask Merk uses. Neither provider is assumed to be configured or installed."
+        },
+        "merk.ai.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model name to request from the selected provider. Leave empty to use a sensible default (gpt-4o-mini for OpenAI, llama3 for Ollama)."
+        },
+        "merk.ai.ollamaEndpoint": {
+          "type": "string",
+          "default": "http://localhost:11434",
+          "description": "Local (or remote) Ollama server endpoint. Merk never assumes Ollama is actually running here."
+        }
+      }
     }
   },
   "scripts": {

@@ -24,6 +24,9 @@ interface GraphViewProps {
    * 10) — reuses the same highlight styling search matches already use
    * rather than a new visual treatment or a second graph renderer. */
   layerHighlight: LayerHighlightRequest | null;
+  /** "Ask Merk about this file" (Part 9, task section 9) — bubbles the
+   * selected node up to MerkWorkspace, which owns the Ask Merk panel. */
+  onAskMerk: (presetNode: { nodeId: string; path: string }) => void;
 }
 
 export interface StructureExternalFocus {
@@ -79,6 +82,7 @@ export function GraphView({
   externalFocus,
   resetNonce,
   layerHighlight,
+  onAskMerk,
 }: GraphViewProps): JSX.Element {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const [layerHighlightIds, setLayerHighlightIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
@@ -284,11 +288,20 @@ export function GraphView({
     }
   }, [selectedNodeId, filteredNodes]);
 
+  const handleAskMerkAboutSelected = useCallback(() => {
+    if (!selectedNodeId) return;
+    const node = filteredNodes.find((n) => n.id === selectedNodeId);
+    if (node) {
+      onAskMerk({ nodeId: node.id, path: node.data.path });
+    }
+  }, [selectedNodeId, filteredNodes, onAskMerk]);
+
   useGraphKeyboardShortcuts({
     onFitView: handleFitView,
     onClearSelection: () => setSelectedNodeId(null),
     onOpenSelected: handleOpenSelected,
     onResetFilters: handleResetFilters,
+    onAskMerk: selectedNodeId ? handleAskMerkAboutSelected : undefined,
   });
 
   if (error) {
@@ -340,6 +353,7 @@ export function GraphView({
             onClose={handleCloseDetails}
             onFocus={handleFocusSelected}
             onToggleCollapse={handleToggleSelectedCollapse}
+            onAskMerk={handleAskMerkAboutSelected}
           />
         )}
       </div>

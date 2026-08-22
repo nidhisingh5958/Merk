@@ -107,7 +107,11 @@ export function buildArchitectureSummary(analysis: ArchitectureAnalysis): AiArch
     score: analysis.score,
     framework: analysis.framework,
     evidence: analysis.evidence,
-    layers: analysis.layers.map((l) => ({ name: l.name, role: l.role, fileCount: l.nodeIds.length })),
+    layers: analysis.layers.map((l) => ({
+      name: l.name,
+      role: l.role,
+      fileCount: l.nodeIds.length,
+    })),
     warnings: analysis.warnings,
     alternatives: analysis.alternatives,
   };

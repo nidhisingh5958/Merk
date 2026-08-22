@@ -14,6 +14,8 @@ interface DependencyNodeDetailsProps {
   onShowIncoming: () => void;
   onShowOutgoing: () => void;
   onShowBoth: () => void;
+  /** "Ask Merk about this file" (Part 9, task section 9). */
+  onAskMerk: () => void;
 }
 
 const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
@@ -33,6 +35,7 @@ export function DependencyNodeDetails({
   onShowIncoming,
   onShowOutgoing,
   onShowBoth,
+  onAskMerk,
 }: DependencyNodeDetailsProps): JSX.Element {
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
   const imports = graph.edges
@@ -80,6 +83,9 @@ export function DependencyNodeDetails({
         </button>
         <button type="button" onClick={onShowBoth}>
           Show Both
+        </button>
+        <button type="button" onClick={onAskMerk}>
+          Ask Merk
         </button>
       </div>
 
