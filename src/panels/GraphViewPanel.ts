@@ -1,0 +1,133 @@
+import * as vscode from 'vscode';
+import type { HostToWebviewMessage, WebviewToHostMessage } from '../shared/messages';
+import { logger } from '../utils/logger';
+
+/**
+ * Owns the lifecycle of Merk's single graph webview panel.
+ *
+ * This is a singleton-per-window ("currentPanel") rather than allowing many
+ * panels: a project graph is a workspace-scoped view, and letting users spawn
+ * duplicates would just fragment state we'll eventually want to keep in sync
+ * (selection, layout, filters) once the graph engine exists. If we ever need
+ * multiple simultaneous graphs (e.g. comparing two subprojects), this is the
+ * seam where that would change.
+ */
+export class GraphViewPanel {
+  private static currentPanel: GraphViewPanel | undefined;
+
+  public static readonly viewType = 'merk.graphView';
+
+  private readonly panel: vscode.WebviewPanel;
+  private readonly extensionUri: vscode.Uri;
+  private disposables: vscode.Disposable[] = [];
+
+  public static createOrShow(extensionUri: vscode.Uri): void {
+    const column = vscode.window.activeTextEditor?.viewColumn;
+
+    if (GraphViewPanel.currentPanel) {
+      GraphViewPanel.currentPanel.panel.reveal(column);
+      return;
+    }
+
+    const panel = vscode.window.createWebviewPanel(
+      GraphViewPanel.viewType,
+      'Merk Graph',
+      column ?? vscode.ViewColumn.One,
+      {
+        enableScripts: true,
+        // Restricting resource roots to dist/webview means the webview can
+        // never load arbitrary files from the user's disk or workspace —
+        // only the compiled UI bundle we ship.
+        localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist', 'webview')],
+        // Large graphs are expensive to re-render; keeping the webview alive
+        // in the background avoids rebuilding state every time the panel
+        // loses focus. Revisit if memory becomes a concern for huge repos.
+        retainContextWhenHidden: true,
+      },
+    );
+
+    GraphViewPanel.currentPanel = new GraphViewPanel(panel, extensionUri);
+  }
+
+  private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
+    this.panel = panel;
+    this.extensionUri = extensionUri;
+
+    this.panel.webview.html = this.getHtmlForWebview(this.panel.webview);
+
+    this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
+
+    this.panel.webview.onDidReceiveMessage(
+      (message: WebviewToHostMessage) => this.handleMessage(message),
+      null,
+      this.disposables,
+    );
+  }
+
+  private handleMessage(message: WebviewToHostMessage): void {
+    switch (message.type) {
+      case 'webview:ready':
+        logger.info('Graph webview reported ready.');
+        return;
+      case 'webview:ping':
+        this.postMessage({ type: 'host:pong' });
+        return;
+    }
+  }
+
+  private postMessage(message: HostToWebviewMessage): void {
+    void this.panel.webview.postMessage(message);
+  }
+
+  private getHtmlForWebview(webview: vscode.Webview): string {
+    const scriptUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview', 'index.js'),
+    );
+    const styleUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview', 'index.css'),
+    );
+
+    // A fresh nonce per render lets the CSP allow-list this exact inline-free
+    // script tag while still blocking any other script source — the standard
+    // pattern recommended by the VS Code webview security guidelines.
+    const nonce = getNonce();
+
+    return /* html */ `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src ${webview.cspSource}; img-src ${webview.cspSource} data:; script-src 'nonce-${nonce}';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link href="${styleUri}" rel="stylesheet" />
+    <title>Merk Graph</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script nonce="${nonce}" src="${scriptUri}"></script>
+  </body>
+</html>`;
+  }
+
+  public dispose(): void {
+    GraphViewPanel.currentPanel = undefined;
+
+    this.panel.dispose();
+
+    while (this.disposables.length) {
+      const disposable = this.disposables.pop();
+      disposable?.dispose();
+    }
+  }
+}
+
+function getNonce(): string {
+  let text = '';
+  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
+}

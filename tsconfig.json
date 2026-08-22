@@ -1,0 +1,27 @@
+{
+  // Type-checks the extension host code only (runs in Node, not a browser/DOM).
+  // The webview (React/DOM) side has its own config — see tsconfig.webview.json —
+  // because the two run in fundamentally different environments (Node vs DOM)
+  // and mixing their global types (e.g. `document`, `NodeJS.Timeout`) causes
+  // false-positive type errors in one context or the other.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/webview/**", "node_modules", "dist", "out"]
+}
