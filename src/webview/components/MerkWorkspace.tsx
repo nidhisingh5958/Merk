@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { ScanResult } from '../../scanner/types';
+import { useArchitectureAnalysis } from '../hooks/useArchitectureAnalysis';
+import { useDependencyGraph } from '../hooks/useDependencyGraph';
 import { useHealthAnalysis } from '../hooks/useHealthAnalysis';
 import { useHostCommands } from '../hooks/useHostCommands';
 import { AskMerkPanel, type AskMerkPresetNode } from './ai/AskMerkPanel';
@@ -9,6 +11,7 @@ import { DependencyGraphView } from './dependencies/DependencyGraphView';
 import { GraphView, type LayerHighlightRequest, type StructureExternalFocus } from './GraphView';
 import { InsightsView } from './insights/InsightsView';
 import { ModeSwitcher, type ViewMode } from './ModeSwitcher';
+import { OverviewView } from './overview/OverviewView';
 
 interface MerkWorkspaceProps {
   tree: ScanResult;
@@ -50,7 +53,7 @@ interface MerkWorkspaceProps {
  * regardless of which view opened it.
  */
 export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
-  const [mode, setMode] = useState<ViewMode>('structure');
+  const [mode, setMode] = useState<ViewMode>('overview');
   const [dependenciesMounted, setDependenciesMounted] = useState(false);
   const [architectureMounted, setArchitectureMounted] = useState(false);
   const [insightsMounted, setInsightsMounted] = useState(false);
@@ -63,8 +66,11 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
   const [askMerkPresetNode, setAskMerkPresetNode] = useState<AskMerkPresetNode | undefined>(
     undefined,
   );
+  const [askMerkPresetQuestion, setAskMerkPresetQuestion] = useState<string | undefined>(undefined);
 
   const healthState = useHealthAnalysis();
+  const architectureState = useArchitectureAnalysis();
+  const dependencyGraphState = useDependencyGraph();
 
   const handleModeChange = useCallback((next: ViewMode): void => {
     setMode(next);
@@ -77,10 +83,14 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
     }
   }, []);
 
-  const handleOpenAskMerk = useCallback((presetNode?: AskMerkPresetNode) => {
-    setAskMerkPresetNode(presetNode);
-    setAskMerkOpen(true);
-  }, []);
+  const handleOpenAskMerk = useCallback(
+    (presetNode?: AskMerkPresetNode, presetQuestion?: string) => {
+      setAskMerkPresetNode(presetNode);
+      setAskMerkPresetQuestion(presetQuestion);
+      setAskMerkOpen(true);
+    },
+    [],
+  );
 
   const { activeFileNodeId } = useHostCommands({
     onFocusNode: useCallback((nodeId: string) => {
@@ -109,6 +119,11 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
     setLayerHighlight({ nodeIds, nonce: Date.now() });
   }, []);
 
+  const handleFocusNode = useCallback((nodeId: string) => {
+    setMode('structure');
+    setStructureFocus({ nodeId, nonce: Date.now() });
+  }, []);
+
   return (
     <div className="merk-workspace">
       <div className="merk-workspace-topbar">
@@ -122,6 +137,19 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
         </button>
       </div>
       <div className="merk-workspace-body">
+        <div className={paneClassName(mode === 'overview')}>
+          <OverviewView
+            tree={tree}
+            graphState={dependencyGraphState}
+            activeFileNodeId={activeFileNodeId}
+            healthState={healthState}
+            architectureState={architectureState}
+            onModeChange={handleModeChange}
+            onOpenAskMerk={handleOpenAskMerk}
+            onFocusNode={handleFocusNode}
+            onHighlightLayer={handleHighlightLayer}
+          />
+        </div>
         <div className={paneClassName(mode === 'structure')}>
           <GraphView
             tree={tree}
@@ -161,8 +189,12 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
         {askMerkOpen && (
           <AskMerkPanel
             open={askMerkOpen}
-            onClose={() => setAskMerkOpen(false)}
+            onClose={() => {
+              setAskMerkOpen(false);
+              setAskMerkPresetQuestion(undefined);
+            }}
             presetNode={askMerkPresetNode}
+            presetQuestion={askMerkPresetQuestion}
             onOpenReference={handleHighlightLayer}
           />
         )}
