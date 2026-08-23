@@ -1,6 +1,8 @@
 import type { GraphNodeData } from '../../graph';
 import { postMessageToHost } from '../vscodeApi';
+import { NodeHealthSection } from './insights/NodeHealthSection';
 import { formatBytes } from '../utils/formatBytes';
+import type { NodeHealthInfo } from '../utils/healthLookup';
 
 interface NodeDetailsProps {
   node: GraphNodeData;
@@ -9,6 +11,9 @@ interface NodeDetailsProps {
   onToggleCollapse: () => void;
   /** "Ask Merk about this file" (Part 9, task section 9). */
   onAskMerk: () => void;
+  /** Per-file coupling/hotspot/cycle info from Part 10's health analysis,
+   * or undefined for a directory/symlink/before health data is ready. */
+  healthInfo: NodeHealthInfo | undefined;
 }
 
 /** Selected-node info panel. Field set depends on node type, per spec:
@@ -20,6 +25,7 @@ export function NodeDetails({
   onFocus,
   onToggleCollapse,
   onAskMerk,
+  healthInfo,
 }: NodeDetailsProps): JSX.Element {
   const isDirectory = node.type === 'directory';
   const canToggleCollapse = isDirectory && node.metadata.hasChildren === true;
@@ -97,6 +103,8 @@ export function NodeDetails({
           </>
         )}
       </dl>
+
+      <NodeHealthSection info={healthInfo} />
     </aside>
   );
 }

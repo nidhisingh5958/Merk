@@ -45,7 +45,10 @@ export function computeMetrics(
   const unresolvedDependencies = scoped?.unresolvedCount ?? 0;
 
   const connectedComponentCount = scoped
-    ? findConnectedComponents(scoped.nodes.map((n) => n.id), scoped.edges).length
+    ? findConnectedComponents(
+        scoped.nodes.map((n) => n.id),
+        scoped.edges,
+      ).length
     : 0;
 
   return {

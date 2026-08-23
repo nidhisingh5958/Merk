@@ -63,7 +63,11 @@ describe('computeHotspots — sorting and bounding', () => {
     );
     const edges = ['a', 'b', 'c', 'd'].map((id) => depEdge(id, 'hub'));
     const coupling = computeCoupling(nodes, edges);
-    const hotspots = computeHotspots(coupling, new Set(['lonelyCycle1', 'lonelyCycle2']), new Set());
+    const hotspots = computeHotspots(
+      coupling,
+      new Set(['lonelyCycle1', 'lonelyCycle2']),
+      new Set(),
+    );
     for (let i = 1; i < hotspots.length; i++) {
       expect(hotspots[i - 1].score).toBeGreaterThanOrEqual(hotspots[i].score);
     }

@@ -304,6 +304,12 @@ button {
   border-top: 1px solid var(--vscode-panel-border, transparent);
 }
 
+.node-details-health {
+  margin-top: 1rem !important;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
 .node-details-section h3 {
   margin: 0 0 0.4rem;
   font-size: 0.85rem;
@@ -1165,4 +1171,198 @@ button {
 .ask-merk-actions button:first-child {
   background-color: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
   color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+}
+
+/* ----------------------------------------------------------------------
+ * Insights (Part 10) — compact, developer-focused, deliberately not a
+ * dashboard: plain sections and lists, no charts or heavy visual chrome.
+ * -------------------------------------------------------------------- */
+
+.insights-view {
+  height: 100%;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  max-width: 720px;
+}
+
+.insights-section {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.insights-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.insights-section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.insights-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.insights-disclaimer {
+  margin: 0.5rem 0 0;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.insights-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.insights-overview-grid div {
+  padding: 0.5rem 0.6rem;
+  border-radius: 4px;
+  background-color: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+  font-size: 0.85em;
+}
+
+.insights-overview-grid strong {
+  display: block;
+  font-size: 1.1em;
+}
+
+.insights-hotspot-list,
+.insights-cycle-list,
+.insights-recommendation-list,
+.insights-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.insights-hotspot-item {
+  padding: 0.5rem 0.6rem;
+  border-radius: 4px;
+  background-color: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.insights-hotspot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.insights-hotspot-path {
+  font-weight: 500;
+}
+
+.insights-hotspot-meta {
+  margin-top: 0.15rem;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.insights-actions {
+  margin-top: 0.4rem;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.insights-actions button,
+.insights-cycle-item button,
+.insights-recommendation-list button,
+.insights-file-item button {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8em;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  cursor: pointer;
+}
+
+.insights-level {
+  font-size: 0.75em;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.insights-level--low {
+  background-color: color-mix(in srgb, var(--vscode-charts-green, #22c55e) 20%, transparent);
+  color: var(--vscode-charts-green, #22c55e);
+}
+
+.insights-level--medium {
+  background-color: color-mix(in srgb, var(--vscode-charts-yellow, #e2a336) 25%, transparent);
+  color: var(--vscode-charts-yellow, #e2a336);
+}
+
+.insights-level--high {
+  background-color: color-mix(in srgb, var(--vscode-charts-red, #e5484d) 25%, transparent);
+  color: var(--vscode-charts-red, #e5484d);
+}
+
+.insights-cycle-item,
+.insights-recommendation-list li,
+.insights-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  background-color: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+  font-size: 0.85em;
+}
+
+.insights-recommendation-list li {
+  justify-content: space-between;
+}
+
+.insights-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.insights-filter-bar input[type='text'] {
+  flex: 1;
+  min-width: 200px;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+
+.insights-file-item {
+  gap: 0.5rem;
+}
+
+.insights-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-file-degree {
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
 }

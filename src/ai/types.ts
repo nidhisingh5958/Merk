@@ -48,6 +48,14 @@ export interface AiNodeNeighborhood {
   layer?: string;
   incoming: readonly AiFileRef[];
   outgoing: readonly AiFileRef[];
+  /** Part 10: present when Merk's health analysis flagged this file as a
+   * hotspot — lets "Why is AuthService considered a hotspot?" be answered
+   * from Merk's own deterministic reasons rather than the model guessing. */
+  hotspot?: { score: number; level: string; reasons: readonly string[] };
+  /** Part 10: present when this file has zero incoming and outgoing
+   * dependency edges (and isn't a recognized entry point) — see
+   * health/orphanDetection.ts. */
+  isIsolated?: boolean;
 }
 
 export interface AiArchitectureSummary {
@@ -85,6 +93,31 @@ export interface AiSourceFile {
   truncated: boolean;
 }
 
+/**
+ * Part 10 — a trimmed view of HealthAnalysis for the model: enough to
+ * answer "what are the biggest hotspots" / "are there circular
+ * dependencies" / "which files are most coupled" (task section 16)
+ * without attaching the full per-file coupling list (bounded, same
+ * "don't send everything" principle as task section 5). Every number
+ * here is copied verbatim from HealthAnalyzer's deterministic output —
+ * the model receives these facts, it never (re)calculates them.
+ */
+export interface AiHealthSummary {
+  structuralHealthScore: number;
+  circularDependencyCount: number;
+  isolatedFileCount: number;
+  highCouplingFileCount: number;
+  topHotspots: readonly {
+    path: string;
+    score: number;
+    level: string;
+    incomingDegree: number;
+    outgoingDegree: number;
+  }[];
+  architectureDirectionScore?: number;
+  boundaryViolationCount?: number;
+}
+
 export interface AiContext {
   project: AiProjectSummary;
   selectedFile?: AiNodeNeighborhood;
@@ -94,6 +127,7 @@ export interface AiContext {
   architecture?: AiArchitectureSummary;
   dependencyPath?: AiDependencyPath;
   topConnected?: readonly AiGraphStatistic[];
+  health?: AiHealthSummary;
   sourceFiles: readonly AiSourceFile[];
 }
 

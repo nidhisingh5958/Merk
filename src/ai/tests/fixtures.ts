@@ -1,5 +1,7 @@
 import type { ArchitectureAnalysis } from '../../architecture/types';
 import type { DependencyEdge, DependencyGraph, DependencyNode } from '../../dependencies/types';
+import { analyzeHealth } from '../../health/HealthAnalyzer';
+import type { HealthAnalysis } from '../../health/types';
 import type { ProjectNode, ProjectRoot, ScanResult } from '../../scanner/types';
 import type { ProjectData } from '../contextBuilder';
 
@@ -126,10 +128,22 @@ export function buildArchitectureAnalyses(): ArchitectureAnalysis[] {
   ];
 }
 
+/** Real HealthAnalyzer output over the same fixture graph — reused
+ * production logic rather than a hand-shaped HealthAnalysis, so this
+ * stays correct if HealthAnalyzer's own shape or scoring ever changes.
+ * UNRELATED (formatDate.ts) has no edges at all and isn't entry-point-
+ * shaped, so it's reliably isolated regardless of exact hotspot scoring. */
+export function buildHealthAnalyses(): HealthAnalysis[] {
+  const root = buildScanResult().roots[0];
+  const graph = buildDependencyGraph();
+  return [analyzeHealth(root, graph, buildArchitectureAnalyses()[0])];
+}
+
 export function buildProjectData(): ProjectData {
   return {
     scanResult: buildScanResult(),
     dependencyGraph: buildDependencyGraph(),
     architectureAnalyses: buildArchitectureAnalyses(),
+    healthAnalyses: buildHealthAnalyses(),
   };
 }

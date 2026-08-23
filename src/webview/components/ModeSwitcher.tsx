@@ -1,4 +1,4 @@
-export type ViewMode = 'structure' | 'dependencies' | 'architecture';
+export type ViewMode = 'structure' | 'dependencies' | 'architecture' | 'insights';
 
 interface ModeSwitcherProps {
   mode: ViewMode;
@@ -9,6 +9,7 @@ const TABS: { mode: ViewMode; label: string }[] = [
   { mode: 'structure', label: 'Structure' },
   { mode: 'dependencies', label: 'Dependencies' },
   { mode: 'architecture', label: 'Architecture' },
+  { mode: 'insights', label: 'Insights' },
 ];
 
 export function ModeSwitcher({ mode, onChange }: ModeSwitcherProps): JSX.Element {

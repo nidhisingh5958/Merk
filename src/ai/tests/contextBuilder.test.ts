@@ -6,6 +6,7 @@ import {
   buildDependencyGraph,
   buildProjectData,
   LOGIN_SCREEN,
+  UNRELATED,
 } from './fixtures';
 
 describe('classifyQuestion', () => {
@@ -203,5 +204,45 @@ describe('resolveMentionedEntities', () => {
     );
     expect(entities).toHaveLength(1);
     expect(entities[0].nodeId).toBe(domainIndex);
+  });
+});
+
+describe('buildContext — health (Part 10)', () => {
+  it('classifies a hotspot/coupling/circular/isolated question as health-intent', () => {
+    expect(classifyQuestion('What are the biggest hotspots?').has('health')).toBe(true);
+    expect(classifyQuestion('Which files are most coupled?').has('health')).toBe(true);
+    expect(classifyQuestion('Are there circular dependencies?').has('health')).toBe(true);
+    expect(classifyQuestion('Where are the architectural risks?').has('health')).toBe(true);
+  });
+
+  it('attaches the health summary for a health question', () => {
+    const context = buildContext('What are the biggest hotspots?', buildProjectData());
+    expect(context.health).toBeDefined();
+    expect(context.health!.structuralHealthScore).toBeGreaterThanOrEqual(0);
+  });
+
+  it('attaches health by default when nothing else was resolved, same as architecture', () => {
+    const context = buildContext('hello', buildProjectData());
+    expect(context.health).toBeDefined();
+  });
+
+  it('marks the selected file as isolated when health analysis found it so', () => {
+    const context = buildContext('What is this file?', buildProjectData(), {
+      selectedNodeId: UNRELATED,
+    });
+    expect(context.selectedFile!.isIsolated).toBe(true);
+  });
+
+  it('does not mark a connected file as isolated', () => {
+    const context = buildContext('What is this file?', buildProjectData(), {
+      selectedNodeId: AUTH_SERVICE,
+    });
+    expect(context.selectedFile!.isIsolated).toBeUndefined();
+  });
+
+  it('omits health entirely when no health analyses were supplied', () => {
+    const withoutHealth = { ...buildProjectData(), healthAnalyses: undefined };
+    const context = buildContext('What are the biggest hotspots?', withoutHealth);
+    expect(context.health).toBeUndefined();
   });
 });

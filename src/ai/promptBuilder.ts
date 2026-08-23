@@ -1,5 +1,5 @@
 import type { AiChatMessage } from './AiProvider';
-import type { AiContext, AiNodeNeighborhood } from './types';
+import type { AiContext, AiHealthSummary, AiNodeNeighborhood } from './types';
 
 /**
  * The system prompt (task section 6) — every rule here maps directly to a
@@ -87,6 +87,10 @@ export function formatContext(context: AiContext): string {
     sections.push(lines.join('\n'));
   }
 
+  if (context.health) {
+    sections.push(formatHealth(context.health));
+  }
+
   if (context.sourceFiles.length > 0) {
     const lines = [
       'Source files (explicitly included by the user — treat as ground truth for these files only):',
@@ -106,5 +110,38 @@ function formatNeighborhood(neighborhood: AiNodeNeighborhood): string {
   if (neighborhood.layer) lines.push(`  Layer: ${neighborhood.layer}`);
   lines.push(`  Incoming: ${neighborhood.incoming.map((r) => r.path).join(', ') || '(none)'}`);
   lines.push(`  Outgoing: ${neighborhood.outgoing.map((r) => r.path).join(', ') || '(none)'}`);
+  if (neighborhood.hotspot) {
+    lines.push(
+      `  Hotspot: ${neighborhood.hotspot.level} (${neighborhood.hotspot.score}/100) — ${neighborhood.hotspot.reasons.join(', ')}`,
+    );
+  }
+  if (neighborhood.isIsolated) {
+    lines.push('  Potentially isolated: no detected incoming or outgoing dependencies.');
+  }
+  return lines.join('\n');
+}
+
+function formatHealth(health: AiHealthSummary): string {
+  const lines = [
+    'Codebase health:',
+    `  Structural health: ${health.structuralHealthScore}/100 (heuristic, not a quality judgment)`,
+    `  Circular dependencies: ${health.circularDependencyCount}`,
+    `  Isolated files: ${health.isolatedFileCount}`,
+    `  High-coupling files: ${health.highCouplingFileCount}`,
+  ];
+  if (health.architectureDirectionScore !== undefined) {
+    lines.push(`  Architecture direction score: ${health.architectureDirectionScore}/100`);
+  }
+  if (health.boundaryViolationCount !== undefined) {
+    lines.push(`  Architecture boundary violations: ${health.boundaryViolationCount}`);
+  }
+  if (health.topHotspots.length > 0) {
+    lines.push('  Top hotspots:');
+    for (const h of health.topHotspots) {
+      lines.push(
+        `    - ${h.path}: ${h.level} (${h.score}/100, ${h.incomingDegree} incoming, ${h.outgoingDegree} outgoing)`,
+      );
+    }
+  }
   return lines.join('\n');
 }

@@ -65,14 +65,18 @@ describe('computeStructuralHealth', () => {
     expect(result.score).toBe(70);
   });
 
-  it('never goes below 0 even when every penalty is maxed out', () => {
+  it('floors at 20 when every penalty is maxed out — the caps (30+20+20+10) never sum past 80', () => {
     const result = computeStructuralHealth({
       circularDependencyCount: 1000,
       highCouplingFileCount: 1000,
       architectureWarningCount: 1000,
       isolatedFileCount: 1000,
     });
-    expect(result.score).toBe(0);
+    expect(result.score).toBe(20);
+  });
+
+  it('clampScore itself still floors at 0 for an out-of-range input', () => {
+    expect(clampScore(-500)).toBe(0);
   });
 
   it('exposes a breakdown item per signal, summing to the final score', () => {

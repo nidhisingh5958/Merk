@@ -3,6 +3,8 @@ import type {
   DependencyNode,
   SupportedLanguage,
 } from '../../../dependencies/types';
+import { NodeHealthSection } from '../insights/NodeHealthSection';
+import type { NodeHealthInfo } from '../../utils/healthLookup';
 import { postMessageToHost } from '../../vscodeApi';
 
 interface DependencyNodeDetailsProps {
@@ -16,6 +18,8 @@ interface DependencyNodeDetailsProps {
   onShowBoth: () => void;
   /** "Ask Merk about this file" (Part 9, task section 9). */
   onAskMerk: () => void;
+  /** Part 10's per-file health data (task section 12). */
+  healthInfo: NodeHealthInfo | undefined;
 }
 
 const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
@@ -36,6 +40,7 @@ export function DependencyNodeDetails({
   onShowOutgoing,
   onShowBoth,
   onAskMerk,
+  healthInfo,
 }: DependencyNodeDetailsProps): JSX.Element {
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
   const imports = graph.edges
@@ -95,6 +100,8 @@ export function DependencyNodeDetails({
         <dt>Language</dt>
         <dd>{LANGUAGE_NAMES[node.language]}</dd>
       </dl>
+
+      <NodeHealthSection info={healthInfo} />
 
       <section className="node-details-section">
         <h3>Imports ({imports.length})</h3>

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ProjectNode, ProjectRoot, ScanResult } from '../../scanner/types';
 import { countByKey, searchItems, type SearchableItem } from '../../graph/navigation';
+import type { HealthAnalysisState } from '../hooks/useHealthAnalysis';
 import { useProjectGraph } from '../hooks/useProjectGraph';
 import { useGraphKeyboardShortcuts } from '../hooks/useGraphKeyboardShortcuts';
+import { findNodeHealthInfo } from '../utils/healthLookup';
 import { postMessageToHost } from '../vscodeApi';
 import { GraphCanvas, type FitViewRequest } from './GraphCanvas';
 import { GraphFilterPanel, type FilterOption } from './GraphFilterPanel';
@@ -27,6 +29,9 @@ interface GraphViewProps {
   /** "Ask Merk about this file" (Part 9, task section 9) — bubbles the
    * selected node up to MerkWorkspace, which owns the Ask Merk panel. */
   onAskMerk: (presetNode: { nodeId: string; path: string }) => void;
+  /** Part 10's per-file health data, for NodeDetails' enhancement (task
+   * section 12) — lifted to MerkWorkspace, see useHealthAnalysis.ts. */
+  healthState: HealthAnalysisState;
 }
 
 export interface StructureExternalFocus {
@@ -83,6 +88,7 @@ export function GraphView({
   resetNonce,
   layerHighlight,
   onAskMerk,
+  healthState,
 }: GraphViewProps): JSX.Element {
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const [layerHighlightIds, setLayerHighlightIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
@@ -354,6 +360,7 @@ export function GraphView({
             onFocus={handleFocusSelected}
             onToggleCollapse={handleToggleSelectedCollapse}
             onAskMerk={handleAskMerkAboutSelected}
+            healthInfo={findNodeHealthInfo(healthState, selectedNode.id)}
           />
         )}
       </div>

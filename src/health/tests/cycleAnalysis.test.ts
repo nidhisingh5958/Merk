@@ -31,14 +31,28 @@ describe('analyzeCycles', () => {
   });
 
   it('handles multiple separate SCCs', () => {
-    const result = analyzeCycles([['a', 'b'], ['c', 'd']], nodesById, 4);
+    const result = analyzeCycles(
+      [
+        ['a', 'b'],
+        ['c', 'd'],
+      ],
+      nodesById,
+      4,
+    );
     expect(result.cycleCount).toBe(2);
     expect(result.filesInCycles).toBe(4);
     expect(result.cycleDensity).toBe(1);
   });
 
   it('reports the largest cycle size among several', () => {
-    const result = analyzeCycles([['a', 'b'], ['a', 'b', 'c', 'd']], nodesById, 4);
+    const result = analyzeCycles(
+      [
+        ['a', 'b'],
+        ['a', 'b', 'c', 'd'],
+      ],
+      nodesById,
+      4,
+    );
     expect(result.largestCycleSize).toBe(4);
     // filesInCycles counts distinct files, not sum of cycle sizes.
     expect(result.filesInCycles).toBe(4);

@@ -22,6 +22,8 @@ import { AiAssistant } from '../ai/AiAssistant';
 import { buildNodeNeighborhood } from '../ai/AiContext';
 import type { ProjectData } from '../ai/contextBuilder';
 import { resolveSourceFileTargets, truncateSourceFiles } from '../ai/sourceContext';
+import { analyzeHealth } from '../health/HealthAnalyzer';
+import type { HealthAnalysis } from '../health/types';
 import { logger } from '../utils/logger';
 import { createConfiguredAiProvider } from './aiProviderFactory';
 import { resolveWorkspacePath, splitNodeId } from './workspacePath';
@@ -87,6 +89,12 @@ export class GraphViewPanel {
    * applied at the host level where the actual work happens). */
   private architectureAnalyzer: ArchitectureAnalyzer | undefined;
   private lastArchitectureAnalyses: ArchitectureAnalysis[] | undefined;
+
+  /** Created lazily on the first health/insights request (Part 10) —
+   * unlike architecture analysis, analyzeHealth is a pure synchronous
+   * function with no I/O, so there's no separate analyzer instance, just
+   * this cache doubling as the "has it been requested" flag. */
+  private lastHealthAnalyses: HealthAnalysis[] | undefined;
 
   /** Created lazily on the first Ask Merk question (Part 9), same pattern
    * as the other analyzers above — this instance is what carries this
@@ -174,6 +182,9 @@ export class GraphViewPanel {
       case 'webview:requestArchitectureAnalysis':
         void this.provideArchitectureAnalysis();
         return;
+      case 'webview:requestHealthAnalysis':
+        this.provideHealthAnalysis();
+        return;
       case 'webview:openFile':
         void this.handleOpenFile(message.nodeId);
         return;
@@ -245,6 +256,13 @@ export class GraphViewPanel {
       const graph = await analyzer.analyzeAll(this.lastScanResult.roots);
       this.incrementalAnalyzer = analyzer;
       this.postMessage({ type: 'host:dependencyGraph', graph });
+      // Health analysis may already be active (requested before the
+      // dependency graph existed) and would otherwise stay structure-only
+      // until the next incremental file change — refresh it now that
+      // dependency data actually exists to analyze.
+      if (this.lastHealthAnalyses) {
+        this.recomputeHealth(this.lastScanResult.roots);
+      }
     } catch (error) {
       logger.error('Dependency analysis failed unexpectedly.', error);
       this.postMessage({
@@ -287,6 +305,17 @@ export class GraphViewPanel {
       );
     }
     await this.recomputeArchitecture(this.lastScanResult.roots);
+    // Same reasoning as provideDependencyGraph's follow-up refresh: health
+    // analysis may already be active and would otherwise miss
+    // architecture-derived data (boundary violations, direction score)
+    // until the next incremental update. Only reached from this
+    // first-request branch, never from processChangeBatch's own
+    // recomputeArchitecture call, so this can't double-recompute health
+    // during an incremental update (that path already recomputes health
+    // itself, once, right after this method returns).
+    if (this.lastHealthAnalyses) {
+      this.recomputeHealth(this.lastScanResult.roots);
+    }
   }
 
   /**
@@ -313,6 +342,60 @@ export class GraphViewPanel {
       this.postMessage({
         type: 'host:architectureAnalysisError',
         message: 'Unable to analyze architecture.',
+      });
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // Insights / codebase health (Part 10)
+  // ----------------------------------------------------------------------
+
+  /**
+   * Provides health/insights analysis — lazily, same pattern as
+   * architecture analysis. Unlike architecture analysis, `analyzeHealth`
+   * is a plain pure function (no I/O, no manifest files to read), so
+   * there's no separate "analyzer" instance to construct — just
+   * `this.lastHealthAnalyses` marking whether it's been requested once.
+   * Never rescans the filesystem or reparses dependencies (task section
+   * 1) — every input is already-cached data this panel already holds.
+   */
+  private provideHealthAnalysis(): void {
+    if (!this.lastScanResult) {
+      logger.warn('Health analysis requested before a workspace scan completed; ignoring.');
+      return;
+    }
+    if (this.lastHealthAnalyses) {
+      this.postMessage({ type: 'host:healthAnalysis', analyses: this.lastHealthAnalyses });
+      return;
+    }
+    this.recomputeHealth(this.lastScanResult.roots);
+  }
+
+  /**
+   * Re-runs health analysis for every root and pushes the fresh result —
+   * called both from the initial request above and from processChangeBatch
+   * below, gated on `this.lastHealthAnalyses` already existing so a file
+   * change never triggers health analysis the user hasn't asked for yet.
+   * Synchronous (analyzeHealth does no I/O), unlike its architecture/
+   * dependency counterparts.
+   */
+  private recomputeHealth(roots: readonly ProjectRoot[]): void {
+    try {
+      const dependencyGraph = this.incrementalAnalyzer?.snapshot();
+      const analyses = roots.map((root) =>
+        analyzeHealth(
+          root,
+          dependencyGraph,
+          this.lastArchitectureAnalyses?.find((a) => a.rootId === root.id),
+        ),
+      );
+      this.lastHealthAnalyses = analyses;
+      this.postMessage({ type: 'host:healthAnalysis', analyses });
+    } catch (error) {
+      logger.error('Health analysis failed unexpectedly.', error);
+      this.postMessage({
+        type: 'host:healthAnalysisError',
+        message: 'Unable to analyze codebase health.',
       });
     }
   }
@@ -347,10 +430,25 @@ export class GraphViewPanel {
     }
 
     const dependencyGraph = this.incrementalAnalyzer?.snapshot();
+    // Computed fresh rather than read from `this.lastHealthAnalyses`:
+    // analyzeHealth is a pure, synchronous, no-I/O function (task section
+    // 16), so recomputing it here costs nothing and guarantees Ask Merk
+    // always has current health data even if the user never opened the
+    // Insights tab (which is what actually populates the cache) — no
+    // dependency on tab-visit ordering for a correct answer.
+    const healthAnalyses = this.lastScanResult.roots.map((root) =>
+      analyzeHealth(
+        root,
+        dependencyGraph,
+        this.lastArchitectureAnalyses?.find((a) => a.rootId === root.id),
+      ),
+    );
+
     const projectData: ProjectData = {
       scanResult: this.lastScanResult,
       dependencyGraph,
       architectureAnalyses: this.lastArchitectureAnalyses ?? [],
+      healthAnalyses,
     };
 
     const controller = new AbortController();
@@ -738,6 +836,16 @@ export class GraphViewPanel {
     // the user has requested it once (`this.architectureAnalyzer` set).
     if (this.architectureAnalyzer && (treeChanged || dependencyGraphChanged)) {
       await this.recomputeArchitecture(roots as ProjectRoot[]);
+    }
+
+    // Health analysis (Part 10) reacts to the same signals as architecture
+    // analysis above, and is recomputed *after* it so a fresh health
+    // analysis always reflects this batch's up-to-date architecture
+    // analysis rather than the stale pre-batch one (recomputeHealth reads
+    // `this.lastArchitectureAnalyses` directly). Only runs once the user
+    // has requested health analysis at least once.
+    if (this.lastHealthAnalyses && (treeChanged || dependencyGraphChanged)) {
+      this.recomputeHealth(roots as ProjectRoot[]);
     }
   }
 

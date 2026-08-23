@@ -8,7 +8,10 @@ describe('computeArchitectureHealth', () => {
   });
 
   it('returns undefined for a mixed-unknown classification', () => {
-    const analysis = buildCleanArchitectureAnalysis({ architecture: 'mixed-unknown', directionConsistency: undefined });
+    const analysis = buildCleanArchitectureAnalysis({
+      architecture: 'mixed-unknown',
+      directionConsistency: undefined,
+    });
     expect(computeArchitectureHealth(analysis)).toBeUndefined();
   });
 

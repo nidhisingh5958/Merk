@@ -6,9 +6,11 @@ import {
   type SearchableItem,
   type SearchMatch,
 } from '../graph/navigation/graphSearch';
+import type { HealthAnalysis } from '../health/types';
 import type { ScanResult } from '../scanner/types';
 import {
   buildArchitectureSummary,
+  buildHealthSummary,
   buildNodeNeighborhood,
   buildProjectSummary,
   buildTopConnected,
@@ -19,6 +21,12 @@ export interface ProjectData {
   scanResult: ScanResult;
   dependencyGraph?: DependencyGraph;
   architectureAnalyses: readonly ArchitectureAnalysis[];
+  /** Part 10 — HealthAnalysis per root, same "already computed, never
+   * recalculated here" contract as architectureAnalyses (task section 16:
+   * "Ask Merk should receive deterministic health metrics rather than
+   * calculating them itself"). Defaults to an empty array so existing
+   * callers (and Part 9's tests) don't need updating. */
+  healthAnalyses?: readonly HealthAnalysis[];
 }
 
 export interface BuildContextOptions {
@@ -51,12 +59,15 @@ export function buildContext(
   );
   const intents = classifyQuestion(question);
 
+  const healthAnalyses = data.healthAnalyses ?? [];
+
   const selectedFile =
     options.selectedNodeId && data.dependencyGraph
       ? buildNodeNeighborhood(
           options.selectedNodeId,
           data.dependencyGraph,
           data.architectureAnalyses,
+          healthAnalyses,
         )
       : undefined;
 
@@ -66,6 +77,7 @@ export function buildContext(
         data.dependencyGraph,
         data.architectureAnalyses,
         options.selectedNodeId,
+        healthAnalyses,
       )
     : [];
 
@@ -84,6 +96,12 @@ export function buildContext(
       ? buildTopConnected(data.dependencyGraph)
       : undefined;
 
+  const health =
+    (intents.has('health') || (!selectedFile && mentionedEntities.length === 0)) &&
+    healthAnalyses.length > 0
+      ? buildHealthSummary(healthAnalyses[0])
+      : undefined;
+
   return {
     project,
     selectedFile,
@@ -91,11 +109,12 @@ export function buildContext(
     architecture,
     dependencyPath,
     topConnected,
+    health,
     sourceFiles: options.sourceFiles ?? [],
   };
 }
 
-type QuestionIntent = 'architecture' | 'path' | 'connectivity';
+type QuestionIntent = 'architecture' | 'path' | 'connectivity' | 'health';
 
 const ARCHITECTURE_KEYWORDS =
   /architecture|clean architecture|\bmvc\b|\bmvvm\b|layered|hexagonal|ports?\s*(and|&)\s*adapters?|feature-first|repository.service|\bframework\b|\bconfidence\b|\bevidence\b|\blayer\b|\bpattern\b/i;
@@ -103,12 +122,18 @@ const PATH_KEYWORDS =
   /\bpath\b|relationship|\bconnect(s|ion)?\b|\bflow\b|\bfrom\b.+\bto\b|between .+ and/i;
 const CONNECTIVITY_KEYWORDS =
   /tightly connected|most connected|\bcentral\b|most depended|most important|\bhub\b/i;
+/** Part 10 (task section 16): "biggest hotspots," "most coupled,"
+ * "circular dependencies," "why is X considered a hotspot," "structural
+ * health/risk." */
+const HEALTH_KEYWORDS =
+  /\bhotspot|\bcoupl(ed|ing)\b|circular|\bisolated\b|structural health|\bhealth\b|\brisk(s|y)?\b|\borphan/i;
 
 export function classifyQuestion(question: string): Set<QuestionIntent> {
   const intents = new Set<QuestionIntent>();
   if (ARCHITECTURE_KEYWORDS.test(question)) intents.add('architecture');
   if (PATH_KEYWORDS.test(question)) intents.add('path');
   if (CONNECTIVITY_KEYWORDS.test(question)) intents.add('connectivity');
+  if (HEALTH_KEYWORDS.test(question)) intents.add('health');
   return intents;
 }
 
@@ -146,6 +171,7 @@ export function resolveMentionedEntities(
   dependencyGraph: DependencyGraph,
   architectureAnalyses: readonly ArchitectureAnalysis[],
   excludeNodeId?: string,
+  healthAnalyses: readonly HealthAnalysis[] = [],
 ): AiNodeNeighborhood[] {
   const candidates = Array.from(new Set(matchEntityTokens(question))).filter(
     (t) => !STOPWORDS.has(t),
@@ -172,7 +198,12 @@ export function resolveMentionedEntities(
     const best = pickBestMatch(matches, nodesById, referencePath);
     if (!best || best.score < ENTITY_MATCH_SCORE_THRESHOLD) continue;
     if (best.id === excludeNodeId || resolvedIds.has(best.id)) continue;
-    const neighborhood = buildNodeNeighborhood(best.id, dependencyGraph, architectureAnalyses);
+    const neighborhood = buildNodeNeighborhood(
+      best.id,
+      dependencyGraph,
+      architectureAnalyses,
+      healthAnalyses,
+    );
     if (neighborhood) {
       resolvedIds.add(best.id);
       results.push(neighborhood);

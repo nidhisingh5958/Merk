@@ -16,7 +16,9 @@ describe('analyzeHealth — integration over real ProjectNode + DependencyGraph 
 
   it('is a pure, synchronous function — no filesystem access, no promise', () => {
     expect(health).not.toBeInstanceOf(Promise);
-    expect(analyzeHealth(root, graph, architectureAnalysis)).toEqual(health); // same inputs -> same output
+    // Same inputs -> same output, aside from the generatedAt timestamp.
+    const repeated = analyzeHealth(root, graph, architectureAnalysis);
+    expect({ ...repeated, generatedAt: undefined }).toEqual({ ...health, generatedAt: undefined });
   });
 
   it('assembles metrics from the real tree and dependency graph', () => {
@@ -36,7 +38,10 @@ describe('analyzeHealth — integration over real ProjectNode + DependencyGraph 
 
   it('summarizes the CacheA/CacheB cycle', () => {
     expect(health.cycles.cycleCount).toBe(1);
-    expect(health.cycles.cycles[0].paths.sort()).toEqual(['src/cache/CacheA.ts', 'src/cache/CacheB.ts']);
+    expect([...health.cycles.cycles[0].paths].sort()).toEqual([
+      'src/cache/CacheA.ts',
+      'src/cache/CacheB.ts',
+    ]);
   });
 
   it('computes architecture health from the supplied analysis', () => {
@@ -52,10 +57,14 @@ describe('analyzeHealth — integration over real ProjectNode + DependencyGraph 
 
   it('produces recommendations that reference real node ids', () => {
     expect(health.recommendations.length).toBeGreaterThan(0);
-    const cycleRecommendation = health.recommendations.find((r) => r.message.includes('circular dependency'));
+    const cycleRecommendation = health.recommendations.find((r) =>
+      r.message.includes('circular dependency'),
+    );
     expect(cycleRecommendation).toBeDefined();
     expect(cycleRecommendation!.relatedNodeIds.length).toBe(2);
-    const isolatedRecommendation = health.recommendations.find((r) => r.message.includes('potentially isolated'));
+    const isolatedRecommendation = health.recommendations.find((r) =>
+      r.message.includes('potentially isolated'),
+    );
     expect(isolatedRecommendation).toBeDefined();
   });
 
@@ -101,7 +110,9 @@ describe('analyzeHealth — incremental-update compatibility', () => {
     // IncrementalAnalyzer would hand GraphViewPanel after one file change.
     const updatedGraph = {
       ...graph,
-      edges: graph.edges.filter((e) => !(e.source.includes('CacheB') && e.target.includes('CacheA'))),
+      edges: graph.edges.filter(
+        (e) => !(e.source.includes('CacheB') && e.target.includes('CacheA')),
+      ),
       cycles: [],
     };
     const after = analyzeHealth(root, updatedGraph, undefined);

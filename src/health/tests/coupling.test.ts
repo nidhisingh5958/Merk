@@ -5,7 +5,12 @@ import { depEdge, depNode } from './fixtures';
 describe('computeCoupling', () => {
   it('computes incoming, outgoing, and total degree per node', () => {
     // hub <- a, hub <- b, hub -> c
-    const nodes = [depNode('hub', 'hub.ts'), depNode('a', 'a.ts'), depNode('b', 'b.ts'), depNode('c', 'c.ts')];
+    const nodes = [
+      depNode('hub', 'hub.ts'),
+      depNode('a', 'a.ts'),
+      depNode('b', 'b.ts'),
+      depNode('c', 'c.ts'),
+    ];
     const edges = [depEdge('a', 'hub'), depEdge('b', 'hub'), depEdge('hub', 'c')];
     const coupling = computeCoupling(nodes, edges);
     const hub = coupling.find((c) => c.nodeId === 'hub')!;

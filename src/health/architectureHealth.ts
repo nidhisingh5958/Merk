@@ -19,7 +19,9 @@ export function computeArchitectureHealth(
     return undefined;
   }
 
-  const boundaryViolationCount = analysis.warnings.filter((w) => w.type === 'boundary-violation').length;
+  const boundaryViolationCount = analysis.warnings.filter(
+    (w) => w.type === 'boundary-violation',
+  ).length;
   const layerCycleCount = analysis.warnings.filter((w) => w.type === 'layer-cycle').length;
 
   return {

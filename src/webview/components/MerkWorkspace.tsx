@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react';
 import type { ScanResult } from '../../scanner/types';
+import { useHealthAnalysis } from '../hooks/useHealthAnalysis';
 import { useHostCommands } from '../hooks/useHostCommands';
 import { AskMerkPanel, type AskMerkPresetNode } from './ai/AskMerkPanel';
 import { ArchitectureView } from './architecture/ArchitectureView';
 import type { DependencyExternalFocus } from './dependencies/DependencyGraphView';
 import { DependencyGraphView } from './dependencies/DependencyGraphView';
 import { GraphView, type LayerHighlightRequest, type StructureExternalFocus } from './GraphView';
+import { InsightsView } from './insights/InsightsView';
 import { ModeSwitcher, type ViewMode } from './ModeSwitcher';
 
 interface MerkWorkspaceProps {
@@ -13,14 +15,14 @@ interface MerkWorkspaceProps {
 }
 
 /**
- * Owns the Structure/Dependencies/Architecture mode switch, plus (Part 7,
- * extended in Parts 8/9) the cross-mode coordination that only something
- * above every view can do: VS Code commands and Current File Highlighting
- * arrive here as host messages (useHostCommands) and get turned into mode
- * switches plus a "pending focus" request passed down to whichever view
- * needs it — each view applies its own request once its own data
- * (tree/graph) is ready, so a command fired the instant Merk opens still
- * works correctly.
+ * Owns the Structure/Dependencies/Architecture/Insights mode switch, plus
+ * (Part 7, extended in Parts 8/9/10) the cross-mode coordination that only
+ * something above every view can do: VS Code commands and Current File
+ * Highlighting arrive here as host messages (useHostCommands) and get
+ * turned into mode switches plus a "pending focus" request passed down to
+ * whichever view needs it — each view applies its own request once its
+ * own data (tree/graph) is ready, so a command fired the instant Merk
+ * opens still works correctly.
  *
  * GraphView (Part 4) is rendered completely unmodified in the sense that
  * switching modes never remounts it — toggling visibility via CSS, not
@@ -34,16 +36,24 @@ interface MerkWorkspaceProps {
  * via CSS) so re-visiting a mode never re-requests analysis for data that
  * hasn't changed.
  *
+ * Health analysis (Part 10) is the one exception to "request on tab
+ * visit": `useHealthAnalysis` is called here, unconditionally, rather
+ * than owned by InsightsView alone — see that hook's own doc comment for
+ * why (it's cheap/pure/no-I/O, unlike architecture/dependency analysis),
+ * and it's needed for NodeDetails' per-file hotspot/cycle/layer
+ * enhancement (task section 12) in every mode, not just Insights.
+ *
  * Ask Merk (Part 9) is rendered here too, alongside the mode panes rather
  * than inside any one of them, since a question can be asked with no
  * selection at all (the toolbar button / Command Palette path) or with a
- * node selected in either Structure or Dependency mode — one panel, one
- * piece of state, regardless of which view opened it.
+ * node selected in any other mode — one panel, one piece of state,
+ * regardless of which view opened it.
  */
 export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
   const [mode, setMode] = useState<ViewMode>('structure');
   const [dependenciesMounted, setDependenciesMounted] = useState(false);
   const [architectureMounted, setArchitectureMounted] = useState(false);
+  const [insightsMounted, setInsightsMounted] = useState(false);
   const [structureFocus, setStructureFocus] = useState<StructureExternalFocus | null>(null);
   const [dependencyFocus, setDependencyFocus] = useState<DependencyExternalFocus | null>(null);
   const [layerHighlight, setLayerHighlight] = useState<LayerHighlightRequest | null>(null);
@@ -54,12 +64,16 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
     undefined,
   );
 
+  const healthState = useHealthAnalysis();
+
   const handleModeChange = useCallback((next: ViewMode): void => {
     setMode(next);
     if (next === 'dependencies') {
       setDependenciesMounted(true);
     } else if (next === 'architecture') {
       setArchitectureMounted(true);
+    } else if (next === 'insights') {
+      setInsightsMounted(true);
     }
   }, []);
 
@@ -85,11 +99,11 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
     onOpenAskMerk: useCallback(() => handleOpenAskMerk(undefined), [handleOpenAskMerk]),
   });
 
-  // Architecture panel's "highlight this layer" (Part 8, task section 10)
-  // and Ask Merk's "[Focus X]"/"[Show Path]" reference buttons (Part 9,
-  // task section 10) both resolve to the same thing: highlight/frame a
-  // set of real node ids in the Structure graph — one mechanism, two
-  // callers.
+  // Architecture panel's "highlight this layer" (Part 8), Insights'
+  // hotspot/cycle/recommendation actions (Part 10), and Ask Merk's
+  // "[Focus X]"/"[Show Path]" reference buttons (Part 9) all resolve to
+  // the same thing: highlight/frame a set of real node ids in the
+  // Structure graph — one mechanism, several callers.
   const handleHighlightLayer = useCallback((nodeIds: readonly string[]) => {
     setMode('structure');
     setLayerHighlight({ nodeIds, nonce: Date.now() });
@@ -116,6 +130,7 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
             resetNonce={resetNonce}
             layerHighlight={layerHighlight}
             onAskMerk={handleOpenAskMerk}
+            healthState={healthState}
           />
         </div>
         {dependenciesMounted && (
@@ -125,12 +140,22 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
               externalFocus={dependencyFocus}
               resetNonce={resetNonce}
               onAskMerk={handleOpenAskMerk}
+              healthState={healthState}
             />
           </div>
         )}
         {architectureMounted && (
           <div className={paneClassName(mode === 'architecture')}>
             <ArchitectureView onHighlightLayer={handleHighlightLayer} />
+          </div>
+        )}
+        {insightsMounted && (
+          <div className={paneClassName(mode === 'insights')}>
+            <InsightsView
+              healthState={healthState}
+              onHighlightLayer={handleHighlightLayer}
+              onAskMerk={handleOpenAskMerk}
+            />
           </div>
         )}
         {askMerkOpen && (

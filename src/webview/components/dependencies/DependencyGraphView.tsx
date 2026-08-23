@@ -28,6 +28,8 @@ import {
 import { useDependencyGraph } from '../../hooks/useDependencyGraph';
 import { useDependencyGraphFlow } from '../../hooks/useDependencyGraphFlow';
 import { useGraphKeyboardShortcuts } from '../../hooks/useGraphKeyboardShortcuts';
+import type { HealthAnalysisState } from '../../hooks/useHealthAnalysis';
+import { findNodeHealthInfo } from '../../utils/healthLookup';
 import { postMessageToHost } from '../../vscodeApi';
 import type { FitViewRequest } from '../GraphCanvas';
 import { GraphFilterPanel, type FilterOption } from '../GraphFilterPanel';
@@ -74,6 +76,8 @@ interface DependencyGraphViewProps {
   resetNonce: number;
   /** "Ask Merk about this file" (Part 9, task section 9). */
   onAskMerk: (presetNode: { nodeId: string; path: string }) => void;
+  /** Part 10's per-file health data (task section 12). */
+  healthState: HealthAnalysisState;
 }
 
 /**
@@ -90,6 +94,7 @@ export function DependencyGraphView({
   externalFocus,
   resetNonce,
   onAskMerk,
+  healthState,
 }: DependencyGraphViewProps): JSX.Element {
   const state = useDependencyGraph();
   const graph = state.status === 'ready' ? state.graph : undefined;
@@ -442,6 +447,7 @@ export function DependencyGraphView({
               setDepth('all');
             }}
             onAskMerk={handleAskMerkAboutSelected}
+            healthInfo={findNodeHealthInfo(healthState, selectedNode.id)}
           />
         )}
       </div>

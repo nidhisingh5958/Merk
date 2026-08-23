@@ -57,7 +57,11 @@ export function computeCoupling(
  * at-or-below the mean. When every file has the same degree (stdDev = 0),
  * nothing is statistically an outlier, so everything is 'low'.
  */
-export function classifyCouplingLevel(totalDegree: number, mean: number, stdDev: number): CouplingLevel {
+export function classifyCouplingLevel(
+  totalDegree: number,
+  mean: number,
+  stdDev: number,
+): CouplingLevel {
   if (stdDev <= 0) {
     return 'low';
   }

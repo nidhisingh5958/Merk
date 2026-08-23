@@ -96,3 +96,19 @@ describe('formatContext — no fabricated context', () => {
     expect(formatContext(context)).not.toContain('Source files');
   });
 });
+
+describe('formatContext — health (Part 10)', () => {
+  it('includes the structural health score and its heuristic disclaimer note', () => {
+    const context = buildContext('What are the biggest hotspots?', buildProjectData());
+    const text = formatContext(context);
+    expect(text).toContain('Codebase health:');
+    expect(text).toContain('Structural health:');
+    expect(text).toMatch(/heuristic, not a quality judgment/);
+  });
+
+  it('omits the health section when no health analyses were supplied', () => {
+    const withoutHealth = { ...buildProjectData(), healthAnalyses: undefined };
+    const context = buildContext('What are the biggest hotspots?', withoutHealth);
+    expect(formatContext(context)).not.toContain('Codebase health:');
+  });
+});

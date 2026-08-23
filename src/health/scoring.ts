@@ -1,4 +1,8 @@
-import type { HotspotLevel, StructuralHealthScore, StructuralHealthScoreBreakdownItem } from './types';
+import type {
+  HotspotLevel,
+  StructuralHealthScore,
+  StructuralHealthScoreBreakdownItem,
+} from './types';
 
 /**
  * Shared score arithmetic for the health subsystem — same heuristic-not-

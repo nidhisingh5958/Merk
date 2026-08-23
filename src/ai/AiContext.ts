@@ -1,11 +1,13 @@
 import type { ArchitectureAnalysis } from '../architecture/types';
 import type { DependencyGraph, DependencyNode } from '../dependencies/types';
 import { getIncomingNeighbors, getOutgoingNeighbors } from '../graph/navigation/graphTraversal';
+import type { HealthAnalysis } from '../health/types';
 import type { ProjectNode, ScanResult } from '../scanner/types';
 import type {
   AiArchitectureSummary,
   AiFileRef,
   AiGraphStatistic,
+  AiHealthSummary,
   AiNodeNeighborhood,
   AiProjectSummary,
 } from './types';
@@ -74,6 +76,7 @@ export function buildNodeNeighborhood(
   nodeId: string,
   dependencyGraph: DependencyGraph,
   architectureAnalyses: readonly ArchitectureAnalysis[],
+  healthAnalyses: readonly HealthAnalysis[] = [],
 ): AiNodeNeighborhood | undefined {
   const node = dependencyGraph.nodes.find((n) => n.id === nodeId);
   if (!node) {
@@ -85,6 +88,9 @@ export function buildNodeNeighborhood(
       .slice(0, MAX_NEIGHBORS_PER_SIDE)
       .map((id) => refFor(id, nodesById));
 
+  const hotspot = healthAnalyses.flatMap((h) => h.hotspots).find((h) => h.nodeId === nodeId);
+  const isIsolated = healthAnalyses.some((h) => h.isolatedFiles.some((f) => f.nodeId === nodeId));
+
   return {
     nodeId: node.id,
     path: node.path,
@@ -92,6 +98,10 @@ export function buildNodeNeighborhood(
     layer: findLayerForNode(nodeId, architectureAnalyses),
     incoming: toRefs(getIncomingNeighbors(nodeId, dependencyGraph.edges)),
     outgoing: toRefs(getOutgoingNeighbors(nodeId, dependencyGraph.edges)),
+    hotspot: hotspot
+      ? { score: hotspot.score, level: hotspot.level, reasons: hotspot.reasons }
+      : undefined,
+    isIsolated: isIsolated || undefined,
   };
 }
 
@@ -133,4 +143,27 @@ export function buildTopConnected(dependencyGraph: DependencyGraph): AiGraphStat
     .filter((s) => s.degree > 0)
     .sort((a, b) => b.degree - a.degree)
     .slice(0, MAX_TOP_CONNECTED);
+}
+
+const MAX_HEALTH_HOTSPOTS = 5;
+
+/** Trims a full HealthAnalysis down to what's worth sending the model
+ * (task section 16) — see AiHealthSummary's own doc comment for why this
+ * is bounded rather than the full per-file coupling list. */
+export function buildHealthSummary(health: HealthAnalysis): AiHealthSummary {
+  return {
+    structuralHealthScore: health.structuralHealth.score,
+    circularDependencyCount: health.metrics.circularDependencyCount,
+    isolatedFileCount: health.isolatedFiles.length,
+    highCouplingFileCount: health.coupling.filter((c) => c.level === 'high').length,
+    topHotspots: health.hotspots.slice(0, MAX_HEALTH_HOTSPOTS).map((h) => ({
+      path: h.path,
+      score: h.score,
+      level: h.level,
+      incomingDegree: h.incomingDegree,
+      outgoingDegree: h.outgoingDegree,
+    })),
+    architectureDirectionScore: health.architectureHealth?.directionScore,
+    boundaryViolationCount: health.architectureHealth?.boundaryViolationCount,
+  };
 }

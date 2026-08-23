@@ -7,7 +7,12 @@ export const ROOT_ID = 'root';
 export function fileNode(id: string, name: string, path: string): ProjectNode {
   return { id, name, path, type: 'file', extension: name.split('.').pop() };
 }
-export function dirNode(id: string, name: string, path: string, children: ProjectNode[] = []): ProjectNode {
+export function dirNode(
+  id: string,
+  name: string,
+  path: string,
+  children: ProjectNode[] = [],
+): ProjectNode {
   return { id, name, path, type: 'directory', children };
 }
 export function projectRoot(children: ProjectNode[], name = 'demo-app'): ProjectRoot {
@@ -60,7 +65,12 @@ export function buildHubAndCycleProject(): {
 
   const nodes: DependencyNode[] = [
     depNode(authService, 'src/services/AuthService.ts'),
-    ...consumers.map((c, i) => depNode(c, `src/screens/${['LoginScreen', 'ProfileScreen', 'SettingsScreen', 'AdminPanel'][i]}.ts`)),
+    ...consumers.map((c, i) =>
+      depNode(
+        c,
+        `src/screens/${['LoginScreen', 'ProfileScreen', 'SettingsScreen', 'AdminPanel'][i]}.ts`,
+      ),
+    ),
     depNode(apiClient, 'src/services/ApiClient.ts'),
     depNode(cacheA, 'src/cache/CacheA.ts'),
     depNode(cacheB, 'src/cache/CacheB.ts'),
@@ -108,7 +118,9 @@ export function buildHubAndCycleProject(): {
   return { root, graph };
 }
 
-export function buildCleanArchitectureAnalysis(overrides: Partial<ArchitectureAnalysis> = {}): ArchitectureAnalysis {
+export function buildCleanArchitectureAnalysis(
+  overrides: Partial<ArchitectureAnalysis> = {},
+): ArchitectureAnalysis {
   return {
     rootId: ROOT_ID,
     rootName: 'demo-app',

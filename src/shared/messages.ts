@@ -16,6 +16,7 @@ import type { DependencyGraph } from '../dependencies/types';
 import type { ArchitectureAnalysis } from '../architecture/types';
 import type { AiErrorReason } from '../ai/AiProvider';
 import type { GraphReference } from '../ai/types';
+import type { HealthAnalysis } from '../health/types';
 
 /**
  * webview:openFile / webview:revealInExplorer (Part 7) carry just the
@@ -65,7 +66,11 @@ export type WebviewToHostMessage =
   | { type: 'webview:cancelAiRequest' }
   /** "New conversation" (task section 20) — drops this session's AI
    * conversation history only; touches nothing else. */
-  | { type: 'webview:newAiConversation' };
+  | { type: 'webview:newAiConversation' }
+  /** Part 10: analyzed lazily, same pattern as
+   * requestArchitectureAnalysis — only triggered once the user opens the
+   * Insights tab (task section 19), never on every scan. */
+  | { type: 'webview:requestHealthAnalysis' };
 
 /**
  * host:projectTreeUpdated / host:dependencyGraphUpdated (Part 6, file
@@ -143,4 +148,12 @@ export type HostToWebviewMessage =
   | { type: 'host:aiError'; question: string; reason: AiErrorReason; message: string }
   /** "Merk: Ask Merk" command (task section 8) — opens/focuses the Ask
    * Merk panel. Carries no question; the user types one in the webview. */
-  | { type: 'host:openAskMerk' };
+  | { type: 'host:openAskMerk' }
+  /** Part 10: one HealthAnalysis per workspace root (never combined,
+   * same reasoning as host:architectureAnalysis). Sent in response to
+   * webview:requestHealthAnalysis, and again whenever a relevant
+   * incremental update makes it stale — the same tree-changed/dependency-
+   * graph-changed gating already used for architecture (see
+   * GraphViewPanel.processChangeBatch). */
+  | { type: 'host:healthAnalysis'; analyses: HealthAnalysis[] }
+  | { type: 'host:healthAnalysisError'; message: string };

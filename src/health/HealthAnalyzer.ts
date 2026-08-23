@@ -30,7 +30,11 @@ export function analyzeHealth(
 
   const coupling = scoped ? computeCoupling(scoped.nodes, scoped.edges) : [];
   const isolatedFiles = findIsolatedFiles(coupling);
-  const cycles = analyzeCycles(scoped?.cycles ?? [], nodesById(scoped?.nodes ?? []), scoped?.nodes.length ?? 0);
+  const cycles = analyzeCycles(
+    scoped?.cycles ?? [],
+    nodesById(scoped?.nodes ?? []),
+    scoped?.nodes.length ?? 0,
+  );
   const cycleNodeIds = new Set(cycles.cycles.flatMap((c) => c.nodeIds));
 
   const architectureHealth = computeArchitectureHealth(architectureAnalysis);
@@ -72,7 +76,12 @@ export function analyzeHealth(
     cycles,
     architectureHealth,
     structuralHealth,
-    recommendations: buildRecommendations(hotspots, cycles, architectureHealth, isolatedFiles.length),
+    recommendations: buildRecommendations(
+      hotspots,
+      cycles,
+      architectureHealth,
+      isolatedFiles.length,
+    ),
     generatedAt: new Date().toISOString(),
   };
 }
@@ -100,7 +109,9 @@ function scopeToRoot(graph: DependencyGraph, rootId: string): ScopedGraph {
   const cycles = graph.cycles
     .map((cycle) => cycle.filter((id) => nodeIds.has(id)))
     .filter((cycle) => cycle.length > 1);
-  const unresolvedCount = graph.unresolvedDependencies.filter((u) => nodeIds.has(u.sourceId)).length;
+  const unresolvedCount = graph.unresolvedDependencies.filter((u) =>
+    nodeIds.has(u.sourceId),
+  ).length;
   return { nodes, edges, cycles, unresolvedCount };
 }
 
