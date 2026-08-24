@@ -69,8 +69,8 @@ export function MerkWorkspace({ tree }: MerkWorkspaceProps): JSX.Element {
   const [askMerkPresetQuestion, setAskMerkPresetQuestion] = useState<string | undefined>(undefined);
 
   const healthState = useHealthAnalysis();
-  const architectureState = useArchitectureAnalysis();
-  const dependencyGraphState = useDependencyGraph();
+  const architectureState = useArchitectureAnalysis(tree.roots.length > 0);
+  const dependencyGraphState = useDependencyGraph(tree.roots.length > 0);
 
   const handleModeChange = useCallback((next: ViewMode): void => {
     setMode(next);

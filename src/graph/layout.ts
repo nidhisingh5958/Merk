@@ -113,8 +113,9 @@ function collectSubtree(
 ): GraphNodeData[] {
   const result: GraphNodeData[] = [byId.get(rootId)!];
   const queue = [rootId];
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
+  let head = 0;
+  while (head < queue.length) {
+    const currentId = queue[head++];
     for (const child of childrenByParent.get(currentId) ?? []) {
       result.push(child);
       queue.push(child.id);

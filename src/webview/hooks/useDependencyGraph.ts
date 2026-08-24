@@ -27,7 +27,7 @@ export type DependencyGraphState =
  * re-request needed, since the host pushes updates unprompted once
  * analysis has been requested at least once (see GraphViewPanel).
  */
-export function useDependencyGraph(): DependencyGraphState {
+export function useDependencyGraph(ready = true): DependencyGraphState {
   const [state, setState] = useState<DependencyGraphState>({ status: 'loading' });
   const hasRequested = useRef(false);
 
@@ -43,13 +43,13 @@ export function useDependencyGraph(): DependencyGraphState {
       }
     });
 
-    if (!hasRequested.current) {
+    if (ready && !hasRequested.current) {
       hasRequested.current = true;
       postMessageToHost({ type: 'webview:requestDependencyGraph' });
     }
 
     return unsubscribe;
-  }, []);
+  }, [ready]);
 
   return state;
 }

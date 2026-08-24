@@ -169,6 +169,18 @@ export function GraphView({
         ),
       );
     }
+    if (ids) {
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      const finalIds = new Set<string>(ids as Set<string>);
+      for (const id of (ids as Set<string>)) {
+        let current = byId.get(id);
+        while (current && current.data.parentId && !finalIds.has(current.data.parentId)) {
+          finalIds.add(current.data.parentId);
+          current = byId.get(current.data.parentId);
+        }
+      }
+      return finalIds;
+    }
     return ids;
   }, [nodes, nodeTypeFilter, extensionFilter]);
 

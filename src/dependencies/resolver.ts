@@ -103,13 +103,43 @@ export function resolveTypeScriptImport(
   specifier: string,
   files: FileIndex,
 ): string | undefined {
-  if (!specifier.startsWith('.')) {
-    return undefined;
+  if (specifier.startsWith('.')) {
+    return resolveRelativePath(fromPath, specifier, files, {
+      extensions: TS_JS_RESOLVE_EXTENSIONS,
+      indexBaseNames: ['index'],
+    });
   }
-  return resolveRelativePath(fromPath, specifier, files, {
+
+  // Support TS paths / baseUrl (P1-03) without reading tsconfig.
+  // Ignore single-word specifiers ('react') to avoid false positives with external packages.
+  if (!specifier.includes('/')) return undefined;
+
+  // 1. Direct match from root (e.g., baseUrl='.')
+  const asRoot = resolveRelativePath('', specifier, files, {
     extensions: TS_JS_RESOLVE_EXTENSIONS,
     indexBaseNames: ['index'],
   });
+  if (asRoot) return asRoot;
+
+  // 2. Suffix match for common aliases ('@/utils', 'src/utils' via baseUrl).
+  const cleanSpecifier = specifier.replace(/^[@~]\/?/, '');
+  
+  const candidates: string[] = [];
+  for (const ext of TS_JS_RESOLVE_EXTENSIONS) {
+    candidates.push(`/${cleanSpecifier}.${ext}`);
+    candidates.push(`/${cleanSpecifier}/index.${ext}`);
+  }
+
+  // Find all matching files. If exactly one matches, it's a safe resolution.
+  let match: string | undefined;
+  for (const file of files) {
+    if (candidates.some(c => file.endsWith(c))) {
+      if (match) return undefined; // Ambiguous, multiple files match
+      match = file;
+    }
+  }
+
+  return match;
 }
 
 // ---------------------------------------------------------------------

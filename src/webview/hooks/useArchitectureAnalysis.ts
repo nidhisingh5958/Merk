@@ -14,7 +14,7 @@ export type ArchitectureAnalysisState =
  * initial response and every incremental re-analysis GraphViewPanel pushes
  * afterward) simply replaces `analyses` wholesale; no webview-side diffing.
  */
-export function useArchitectureAnalysis(): ArchitectureAnalysisState {
+export function useArchitectureAnalysis(ready = true): ArchitectureAnalysisState {
   const [state, setState] = useState<ArchitectureAnalysisState>({ status: 'loading' });
   const hasRequested = useRef(false);
 
@@ -27,13 +27,13 @@ export function useArchitectureAnalysis(): ArchitectureAnalysisState {
       }
     });
 
-    if (!hasRequested.current) {
+    if (ready && !hasRequested.current) {
       hasRequested.current = true;
       postMessageToHost({ type: 'webview:requestArchitectureAnalysis' });
     }
 
     return unsubscribe;
-  }, []);
+  }, [ready]);
 
   return state;
 }

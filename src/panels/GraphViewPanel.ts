@@ -153,6 +153,13 @@ export class GraphViewPanel {
 
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
 
+    this.disposables.push(
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        this.resetWorkspaceState();
+        void this.scanAndSendProjectTree();
+      }),
+    );
+
     this.panel.webview.onDidReceiveMessage(
       (message: WebviewToHostMessage) => this.handleMessage(message),
       null,
@@ -225,6 +232,16 @@ export class GraphViewPanel {
     } catch (error) {
       logger.error('Workspace scan failed unexpectedly.', error);
     }
+  }
+
+  private resetWorkspaceState(): void {
+    this.watcher?.dispose();
+    this.watcher = undefined;
+    this.incrementalAnalyzer = undefined;
+    this.architectureAnalyzer = undefined;
+    this.lastArchitectureAnalyses = undefined;
+    this.lastHealthAnalyses = undefined;
+    this.lastScanResult = undefined;
   }
 
   /**
@@ -710,10 +727,14 @@ export class GraphViewPanel {
     logger.info(`Watching ${roots.length} workspace root(s) for changes.`);
   }
 
+  private batchQueue: Promise<void> = Promise.resolve();
+
   private handleChangeBatch(events: readonly FileChangeEvent[]): void {
-    void this.processChangeBatch(events).catch((error: unknown) => {
-      logger.error('Failed to process a file change batch.', error);
-    });
+    this.batchQueue = this.batchQueue
+      .then(() => this.processChangeBatch(events))
+      .catch((error: unknown) => {
+        logger.error('Failed to process a file change batch.', error);
+      });
   }
 
   /**
@@ -944,11 +965,8 @@ export class GraphViewPanel {
   }
 }
 
+import * as crypto from 'crypto';
+
 function getNonce(): string {
-  let text = '';
-  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  for (let i = 0; i < 32; i++) {
-    text += possible.charAt(Math.floor(Math.random() * possible.length));
-  }
-  return text;
+  return crypto.randomBytes(16).toString('hex');
 }
