@@ -146,4 +146,69 @@ describe('buildProjectOverview', () => {
       true,
     );
   });
+
+  it('falls back to safe defaults when neither a dependency graph nor analyses are available yet', () => {
+    // The realistic "just opened Overview" case: GraphViewPanel only
+    // computes architecture/health analysis lazily, once the user visits
+    // those tabs — so Overview must render sensibly from the scanned tree
+    // alone, without ever having seen a DependencyGraph, ArchitectureAnalysis,
+    // or HealthAnalysis.
+    const { root } = buildHubAndCycleProject();
+    const overview = buildProjectOverview({
+      tree: {
+        roots: [root],
+        stats: { fileCount: 0, directoryCount: 0, symlinkCount: 0, errorCount: 0, durationMs: 0 },
+        errors: [],
+        scannedAt: new Date().toISOString(),
+      },
+      graph: undefined,
+      architectureAnalysis: undefined,
+      healthAnalysis: undefined,
+    });
+
+    expect(overview.architecture).toBe('Mixed / Unclear');
+    expect(overview.framework).toBe('Unknown');
+    expect(overview.architectureScore).toBeUndefined();
+    expect(overview.architectureConfidence).toBeUndefined();
+    expect(overview.healthScore).toBe(100);
+    expect(overview.healthDisclaimer).toContain('Heuristic');
+    expect(overview.cycles).toEqual({ count: 0, samples: [] });
+    expect(overview.warnings).toEqual({
+      count: 0,
+      label: 'No architecture warnings detected',
+      items: [],
+    });
+    expect(overview.recommendations).toEqual([]);
+    expect(overview.importantModules).toEqual([]);
+    // Stats, languages, project areas, and entry points are all derived
+    // purely from the scanned tree, so they still populate correctly.
+    expect(overview.stats.files).toBeGreaterThan(0);
+    expect(overview.stats.sourceFiles).toBe(0);
+    expect(overview.entryPoints.some((entry) => entry.path.includes('index.ts'))).toBe(true);
+  });
+
+  it("falls back to the dependency graph's own stats when health analysis hasn't been computed yet", () => {
+    const { root, graph } = buildHubAndCycleProject();
+    const overview = buildProjectOverview({
+      tree: {
+        roots: [root],
+        stats: { fileCount: 0, directoryCount: 0, symlinkCount: 0, errorCount: 0, durationMs: 0 },
+        errors: [],
+        scannedAt: new Date().toISOString(),
+      },
+      graph,
+      architectureAnalysis: undefined,
+      healthAnalysis: undefined,
+    });
+
+    expect(overview.stats.sourceFiles).toBe(graph.nodes.length);
+    expect(overview.stats.dependencyEdges).toBe(graph.edges.length);
+    expect(overview.stats.cycles).toBe(graph.cycles.length);
+    expect(overview.cycles.count).toBe(graph.cycles.length);
+    // Important modules can still be derived from raw incoming-edge counts
+    // on the graph alone, without a HealthAnalysis.coupling list.
+    expect(overview.importantModules.some((module) => module.path.includes('AuthService'))).toBe(
+      true,
+    );
+  });
 });
