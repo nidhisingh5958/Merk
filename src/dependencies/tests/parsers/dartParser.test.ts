@@ -51,6 +51,21 @@ describe('parseDart', () => {
     expect(result).toEqual([{ specifier: 'a.dart', kind: 'import', line: 3 }]);
   });
 
+  it('skips a leading "part of" directive without leaving the prologue', () => {
+    const result = parse(["part of 'my_lib.dart';", "import 'a.dart';"].join('\n'));
+    expect(result).toEqual([{ specifier: 'a.dart', kind: 'import', line: 2 }]);
+  });
+
+  it('extracts a double-quoted import identically to a single-quoted one', () => {
+    const result = parse(`import "b.dart";`);
+    expect(result).toEqual([{ specifier: 'b.dart', kind: 'import', line: 1 }]);
+  });
+
+  it('extracts a raw-string import (r-prefixed)', () => {
+    const result = parse(`import r'b.dart';`);
+    expect(result).toEqual([{ specifier: 'b.dart', kind: 'import', line: 1 }]);
+  });
+
   it('stops scanning once it leaves the directive prologue', () => {
     const result = parse(
       ["import 'a.dart';", 'void main() {}', "import 'not-a-real-directive.dart';"].join('\n'),

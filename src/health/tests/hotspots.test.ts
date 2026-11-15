@@ -79,4 +79,37 @@ describe('computeHotspots — sorting and bounding', () => {
     const coupling = computeCoupling(nodes, edges);
     expect(computeHotspots(coupling, new Set(), new Set())).toEqual([]);
   });
+
+  it('caps the result at MAX_HOTSPOTS (20), keeping the highest-scoring entries', () => {
+    // 22 separate two-node cycles (44 nodes), every one tied at score 25
+    // (cycle participation only — identical in/out degree means neither
+    // is a statistical outlier), plus one additional node that is both a
+    // cycle participant and a boundary violation (score 55). More than 20
+    // nodes score above zero, so the cap and the sort-before-slice both
+    // have to hold for `special` to survive into the result.
+    const cycleNodeIds = new Set<string>();
+    const nodes = [];
+    const edges = [];
+    for (let i = 0; i < 22; i++) {
+      const x = `x${i}`;
+      const y = `y${i}`;
+      nodes.push(depNode(x, `${x}.ts`), depNode(y, `${y}.ts`));
+      edges.push(depEdge(x, y), depEdge(y, x));
+      cycleNodeIds.add(x);
+      cycleNodeIds.add(y);
+    }
+    nodes.push(depNode('special', 'special.ts'), depNode('specialPartner', 'specialPartner.ts'));
+    edges.push(depEdge('special', 'specialPartner'), depEdge('specialPartner', 'special'));
+    cycleNodeIds.add('special');
+    cycleNodeIds.add('specialPartner');
+
+    const coupling = computeCoupling(nodes, edges);
+    const hotspots = computeHotspots(coupling, cycleNodeIds, new Set(['special']));
+
+    expect(hotspots).toHaveLength(20);
+    expect(hotspots.find((h) => h.nodeId === 'special')?.score).toBe(55);
+    for (let i = 1; i < hotspots.length; i++) {
+      expect(hotspots[i - 1].score).toBeGreaterThanOrEqual(hotspots[i].score);
+    }
+  });
 });

@@ -39,6 +39,11 @@ describe('parseTypeScript', () => {
     expect(result).toEqual([{ specifier: './x', kind: 'require', line: 1 }]);
   });
 
+  it('does not record a require() call whose argument is not a string literal', () => {
+    const result = parse(`const name = "./x";\nconst x = require(name);`, 'src/a.js');
+    expect(result).toEqual([]);
+  });
+
   it('extracts import x = require(...)', () => {
     const result = parse(`import x = require("./x");`);
     expect(result).toEqual([{ specifier: './x', kind: 'require', line: 1 }]);

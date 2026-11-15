@@ -49,6 +49,26 @@ describe('buildLayerGroups + selectBestGroup', () => {
     const best = selectBestGroup(groups, cleanDef);
     expect(best!.parentPath).toBe('lib');
   });
+
+  it('breaks a depth tie in favor of the group with more optional roles present', () => {
+    const root = projectRoot('root', [
+      dirNode('root:moduleA', 'moduleA', 'moduleA', [
+        dirNode('root:moduleA/presentation', 'presentation', 'moduleA/presentation'),
+        dirNode('root:moduleA/domain', 'domain', 'moduleA/domain'),
+        dirNode('root:moduleA/data', 'data', 'moduleA/data'),
+        // no "core" — satisfies clean-architecture's required roles only
+      ]),
+      dirNode('root:moduleB', 'moduleB', 'moduleB', [
+        dirNode('root:moduleB/presentation', 'presentation', 'moduleB/presentation'),
+        dirNode('root:moduleB/domain', 'domain', 'moduleB/domain'),
+        dirNode('root:moduleB/data', 'data', 'moduleB/data'),
+        dirNode('root:moduleB/core', 'core', 'moduleB/core'), // the optional role
+      ]),
+    ]);
+    const groups = buildLayerGroups(findLayerDirectories(root));
+    const best = selectBestGroup(groups, cleanDef);
+    expect(best!.parentPath).toBe('moduleB');
+  });
 });
 
 describe('buildLayersFromGroup', () => {

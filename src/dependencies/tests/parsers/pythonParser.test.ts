@@ -28,6 +28,11 @@ describe('parsePython', () => {
     expect(result).toEqual([{ specifier: 'numpy', kind: 'import', line: 1, relativeLevel: 0 }]);
   });
 
+  it('strips "as" aliases from every entry in a comma-separated import list', () => {
+    const result = parse('import numpy as np, pandas as pd');
+    expect(result.map((r) => r.specifier)).toEqual(['numpy', 'pandas']);
+  });
+
   it('extracts a from-import with an absolute module', () => {
     const result = parse('from module import something');
     expect(result).toEqual([{ specifier: 'module', kind: 'import', line: 1, relativeLevel: 0 }]);

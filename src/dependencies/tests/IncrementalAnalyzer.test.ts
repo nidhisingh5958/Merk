@@ -373,6 +373,91 @@ describe('IncrementalAnalyzer — rename', () => {
     expect(graph.nodes.find((n) => n.id === 'root:old.ts')).toBeUndefined();
     expect(graph.nodes.find((n) => n.id === 'root:new.ts')).toBeDefined();
   });
+
+  it("demotes a dependent's edge to unresolved when the file it imports is renamed out from under it", async () => {
+    // main.ts's import specifier text ('./a') never changes on its own —
+    // only the target's path does — so after the rename nothing in the
+    // project still names 'a', and main.ts's edge must become unresolved
+    // rather than keep pointing at the now-nonexistent 'root:a.ts'.
+    const files = new Map([
+      ['main.ts', `import './a';`],
+      ['a.ts', ``],
+    ]);
+    const reader = new FakeReader(files);
+    const analyzer = new IncrementalAnalyzer(reader);
+    let roots = [
+      root('root', [
+        fileNode('root:main.ts', 'main.ts', 'main.ts'),
+        fileNode('root:a.ts', 'a.ts', 'a.ts'),
+      ]),
+    ];
+    const before = await analyzer.analyzeAll(roots);
+    expect(before.edges).toHaveLength(1);
+
+    roots = renameNode(roots, 'root', 'a.ts', 'renamed.ts');
+    const graph = analyzer.renamePath('root', 'a.ts', 'renamed.ts', roots);
+
+    expect(graph.nodes.map((n) => n.id).sort()).toEqual(['root:main.ts', 'root:renamed.ts']);
+    expect(graph.edges).toEqual([]);
+    expect(graph.unresolvedDependencies).toEqual([
+      { sourceId: 'root:main.ts', specifier: './a', kind: 'import', line: 1, reason: 'not-found' },
+    ]);
+  });
+
+  it('drops the node and demotes dependents when a file is renamed to an unsupported extension', async () => {
+    const files = new Map([
+      ['main.ts', `import './a';`],
+      ['a.ts', ``],
+    ]);
+    const reader = new FakeReader(files);
+    const analyzer = new IncrementalAnalyzer(reader);
+    let roots = [
+      root('root', [
+        fileNode('root:main.ts', 'main.ts', 'main.ts'),
+        fileNode('root:a.ts', 'a.ts', 'a.ts'),
+      ]),
+    ];
+    await analyzer.analyzeAll(roots);
+
+    roots = renameNode(roots, 'root', 'a.ts', 'a.md');
+    const graph = analyzer.renamePath('root', 'a.ts', 'a.md', roots);
+
+    expect(graph.nodes.map((n) => n.id)).toEqual(['root:main.ts']);
+    expect(graph.unresolvedDependencies).toEqual([
+      { sourceId: 'root:main.ts', specifier: './a', kind: 'import', line: 1, reason: 'not-found' },
+    ]);
+  });
+
+  it('resolves a previously-unresolved import when a rename happens to produce its target path', async () => {
+    const files = new Map([
+      ['main.ts', `import './b';`], // b.ts doesn't exist yet
+      ['old.ts', ``],
+    ]);
+    const reader = new FakeReader(files);
+    const analyzer = new IncrementalAnalyzer(reader);
+    let roots = [
+      root('root', [
+        fileNode('root:main.ts', 'main.ts', 'main.ts'),
+        fileNode('root:old.ts', 'old.ts', 'old.ts'),
+      ]),
+    ];
+    const before = await analyzer.analyzeAll(roots);
+    expect(before.unresolvedDependencies).toHaveLength(1);
+
+    roots = renameNode(roots, 'root', 'old.ts', 'b.ts');
+    const graph = analyzer.renamePath('root', 'old.ts', 'b.ts', roots);
+
+    expect(graph.unresolvedDependencies).toEqual([]);
+    expect(graph.edges).toEqual([
+      {
+        id: 'root:main.ts->root:b.ts',
+        source: 'root:main.ts',
+        target: 'root:b.ts',
+        importType: 'import',
+        specifier: './b',
+      },
+    ]);
+  });
 });
 
 describe('IncrementalAnalyzer — multi-root isolation', () => {

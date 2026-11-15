@@ -49,6 +49,54 @@ describe('resolveTypeScriptImport', () => {
     const files = fileSet('src/utils/format.ts', 'src/index.ts');
     expect(resolveTypeScriptImport('src/utils/format.ts', '../index', files)).toBe('src/index.ts');
   });
+
+  describe('path aliases / baseUrl imports', () => {
+    it('never attempts alias resolution for a single-segment bare specifier', () => {
+      const files = fileSet('src/foo.ts', 'lodash.ts'); // even if a same-named file exists
+      expect(resolveTypeScriptImport('src/foo.ts', 'lodash', files)).toBeUndefined();
+    });
+
+    it("resolves a root-relative (baseUrl='.') specifier directly", () => {
+      const files = fileSet('src/foo.ts', 'src/utils/format.ts');
+      expect(resolveTypeScriptImport('src/foo.ts', 'src/utils/format', files)).toBe(
+        'src/utils/format.ts',
+      );
+    });
+
+    it('resolves an "@/" alias via an unambiguous suffix match', () => {
+      const files = fileSet('src/foo.ts', 'src/utils/format.ts', 'src/utils/other.ts');
+      expect(resolveTypeScriptImport('src/foo.ts', '@/utils/format', files)).toBe(
+        'src/utils/format.ts',
+      );
+    });
+
+    it('resolves a "~/" alias via an unambiguous suffix match', () => {
+      const files = fileSet('src/foo.ts', 'src/utils/format.ts');
+      expect(resolveTypeScriptImport('src/foo.ts', '~/utils/format', files)).toBe(
+        'src/utils/format.ts',
+      );
+    });
+
+    it('resolves an "@/" alias to a directory index file', () => {
+      const files = fileSet('src/foo.ts', 'src/services/index.ts');
+      expect(resolveTypeScriptImport('src/foo.ts', '@/services', files)).toBe(
+        'src/services/index.ts',
+      );
+    });
+
+    it('refuses to resolve an "@/" alias when more than one file matches the suffix', () => {
+      const files = fileSet('src/foo.ts', 'src/moduleA/utils.ts', 'src/moduleB/utils.ts');
+      expect(resolveTypeScriptImport('src/foo.ts', '@/utils', files)).toBeUndefined();
+    });
+
+    it('prefers a root-relative direct match over alias suffix matching', () => {
+      // 'shared/utils' is itself a real root-relative path, so it should
+      // resolve directly rather than falling through to the (unrelated)
+      // suffix match against 'other/shared/utils.ts'.
+      const files = fileSet('src/foo.ts', 'shared/utils.ts', 'other/shared/utils.ts');
+      expect(resolveTypeScriptImport('src/foo.ts', 'shared/utils', files)).toBe('shared/utils.ts');
+    });
+  });
 });
 
 describe('resolveDartImport', () => {

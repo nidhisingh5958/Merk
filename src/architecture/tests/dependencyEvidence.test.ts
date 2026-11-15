@@ -158,6 +158,55 @@ describe('findBoundaryViolations', () => {
   it('returns nothing for patterns without a defined order', () => {
     expect(findBoundaryViolations([], undefined)).toEqual([]);
   });
+
+  it('joins multiple example paths with "; " when under the example cap', () => {
+    const layerEdges = [
+      {
+        sourceRole: 'presentation' as const,
+        targetRole: 'data' as const,
+        sourcePath: 'lib/presentation/a.dart',
+        targetPath: 'lib/data/a.dart',
+        sourceNodeId: 'p1',
+        targetNodeId: 'a1',
+      },
+      {
+        sourceRole: 'presentation' as const,
+        targetRole: 'data' as const,
+        sourcePath: 'lib/presentation/b.dart',
+        targetPath: 'lib/data/b.dart',
+        sourceNodeId: 'p2',
+        targetNodeId: 'a2',
+      },
+    ];
+    const warnings = findBoundaryViolations(layerEdges, [...order]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toContain(
+      'lib/presentation/a.dart -> lib/data/a.dart; lib/presentation/b.dart -> lib/data/b.dart',
+    );
+    expect(warnings[0].message).not.toContain('more)');
+  });
+
+  it('caps example paths at MAX_VIOLATION_EXAMPLES (3) and reports the remainder as "+N more"', () => {
+    const layerEdges = Array.from({ length: 4 }, (_, i) => ({
+      sourceRole: 'presentation' as const,
+      targetRole: 'data' as const,
+      sourcePath: `lib/presentation/f${i}.dart`,
+      targetPath: `lib/data/f${i}.dart`,
+      sourceNodeId: `p${i}`,
+      targetNodeId: `a${i}`,
+    }));
+    const warnings = findBoundaryViolations(layerEdges, [...order]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toContain('4 dependencies');
+    expect(warnings[0].message).toContain('(+1 more)');
+    // Only the first 3 examples are named individually.
+    expect(warnings[0].message).toContain('f0.dart');
+    expect(warnings[0].message).toContain('f2.dart');
+    expect(warnings[0].message).not.toContain('f3.dart');
+    // relatedNodeIds/relatedPaths still cover every violating edge, not
+    // just the truncated examples shown in the message text.
+    expect(warnings[0].relatedNodeIds).toHaveLength(8); // 4 sources + 4 targets
+  });
 });
 
 describe('findLayerCycles', () => {
