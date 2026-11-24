@@ -4,7 +4,8 @@ import {
   FRAMEWORK_LABELS,
 } from '../webview/components/architecture/architectureLabels';
 import type { ProjectNode, ProjectRoot, ScanResult } from '../scanner/types';
-import type { DependencyGraph } from '../dependencies/types';
+import { detectLanguage, type DependencyGraph } from '../dependencies/types';
+import { isLikelyEntryPoint } from '../health/orphanDetection';
 import type { HealthAnalysis } from '../health/types';
 import type {
   LanguageStat,
@@ -119,46 +120,48 @@ function buildLanguageStats(roots: readonly ProjectRoot[]): LanguageStat[] {
     .slice(0, 6);
 }
 
+/**
+ * Ranked by recognized *source* file count, not raw file count — a
+ * directory full of data/asset files (parquet, images, model checkpoints)
+ * isn't a "project area" in the sense a reader cares about just because
+ * it happens to contain the most files. Uses the same detectLanguage()
+ * the dependency analyzer itself uses to decide what counts as source,
+ * so this agrees with the rest of the app about what "source" means
+ * rather than inventing its own, looser definition.
+ */
 function buildProjectAreas(roots: readonly ProjectRoot[]): ProjectArea[] {
   const areas: ProjectArea[] = [];
   for (const root of roots) {
     for (const child of flattenDirectories(root)) {
-      const size = countDescendantFiles(child);
-      if (size === 0) continue;
+      const sourceFiles = countDescendantSourceFiles(child);
+      if (sourceFiles === 0) continue;
       areas.push({
         name: child.name,
         path: child.path,
-        size,
-        sourceFiles: size,
-        score: Math.min(100, size * 4),
+        size: countDescendantFiles(child),
+        sourceFiles,
+        score: Math.min(100, sourceFiles * 4),
       });
     }
   }
-  return areas.sort((a, b) => b.size - a.size).slice(0, 6);
+  return areas.sort((a, b) => b.sourceFiles - a.sourceFiles).slice(0, 6);
 }
 
+/**
+ * Reuses health/orphanDetection.ts's isLikelyEntryPoint — the same strict,
+ * already-tested basename patterns (exactly "main.ts"/"index.tsx"/etc.,
+ * anchored start-to-end) rather than a separate, looser substring check.
+ * The previous `lower.includes('main.')`-style matching flagged any file
+ * whose name merely *contained* "main." anywhere (e.g. a vendored
+ * "..._main.py" deep in a dependency), which is exactly the kind of false
+ * positive a messy/mixed repo surfaces.
+ */
 function buildEntryPoints(roots: readonly ProjectRoot[]): OverviewEntryPoint[] {
-  const matches = new Set([
-    'index.ts',
-    'index.tsx',
-    'main.ts',
-    'main.tsx',
-    'extension.ts',
-    'App.tsx',
-    'server.py',
-    'manage.py',
-  ]);
   const result: OverviewEntryPoint[] = [];
   for (const root of roots) {
     walk(root, (node) => {
-      if (!node.type || node.type !== 'file') return;
-      const lower = node.name.toLowerCase();
-      if (
-        matches.has(node.name) ||
-        lower.includes('index.') ||
-        lower.includes('main.') ||
-        lower.includes('app.')
-      ) {
+      if (node.type !== 'file') return;
+      if (isLikelyEntryPoint(node.name)) {
         result.push({ path: node.path, label: node.name, kind: 'likely-entry' });
       }
     });
@@ -249,6 +252,19 @@ function countDescendantFiles(node: ProjectNode): number {
   for (const child of node.children ?? []) {
     if (child.type === 'file') total += 1;
     else total += countDescendantFiles(child);
+  }
+  return total;
+}
+
+function countDescendantSourceFiles(node: ProjectNode): number {
+  if (node.type !== 'directory') return 0;
+  let total = 0;
+  for (const child of node.children ?? []) {
+    if (child.type === 'file') {
+      if (detectLanguage(child.path)) total += 1;
+    } else {
+      total += countDescendantSourceFiles(child);
+    }
   }
   return total;
 }

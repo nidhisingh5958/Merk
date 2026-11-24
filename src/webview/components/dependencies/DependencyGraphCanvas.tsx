@@ -187,8 +187,10 @@ function DependencyGraphCanvasInner({
       <MiniMap
         pannable
         zoomable
+        style={{ width: 140, height: 100 }}
         nodeColor="var(--vscode-charts-purple, #a855f7)"
-        maskColor="rgba(0, 0, 0, 0.35)"
+        nodeStrokeWidth={0}
+        maskColor="rgba(0, 0, 0, 0.25)"
       />
     </ReactFlow>
   );

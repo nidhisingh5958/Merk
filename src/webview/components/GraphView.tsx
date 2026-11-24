@@ -90,7 +90,15 @@ export function GraphView({
   onAskMerk,
   healthState,
 }: GraphViewProps): JSX.Element {
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
+  // Every directory below the root level starts collapsed — the same
+  // default every file explorer (including VS Code's own) already uses.
+  // Without this, a large project renders its entire tree flattened into
+  // one graph on first open: thousands of nodes at once, forcing fitView
+  // to zoom out so far that nodes become unreadable dots. The root level
+  // itself stays expanded so the first view isn't just one empty box.
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() =>
+    defaultCollapsedIds(tree.roots),
+  );
   const [layerHighlightIds, setLayerHighlightIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -379,6 +387,14 @@ export function GraphView({
       <GraphLegend items={LEGEND_ITEMS} />
     </div>
   );
+}
+
+/** Every directory id *except* the roots themselves — root-level entries
+ * stay visible/expanded on first render, and everything nested under them
+ * starts collapsed. */
+function defaultCollapsedIds(roots: readonly ProjectRoot[]): ReadonlySet<string> {
+  const rootIds = new Set(roots.map((r) => r.id));
+  return new Set(collectDirectoryIds(roots).filter((id) => !rootIds.has(id)));
 }
 
 function collectDirectoryIds(roots: readonly ProjectRoot[]): string[] {

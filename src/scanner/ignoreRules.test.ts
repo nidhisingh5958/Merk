@@ -18,6 +18,8 @@ describe('DEFAULT_IGNORED_DIRECTORY_NAMES', () => {
       'coverage',
       '__pycache__',
       'target',
+      '.venv',
+      'venv',
     ];
     for (const name of required) {
       expect(DEFAULT_IGNORED_DIRECTORY_NAMES).toContain(name);
@@ -31,6 +33,12 @@ describe('IgnoreMatcher', () => {
     expect(matcher.isIgnored('node_modules', 'directory')).toBe(true);
     expect(matcher.isIgnored('.git', 'directory')).toBe(true);
     expect(matcher.isIgnored('src', 'directory')).toBe(false);
+  });
+
+  it('ignores Python virtual environment directories (.venv and venv)', () => {
+    const matcher = new IgnoreMatcher(createDefaultIgnoreRules());
+    expect(matcher.isIgnored('.venv', 'directory')).toBe(true);
+    expect(matcher.isIgnored('venv', 'directory')).toBe(true);
   });
 
   it('does not ignore a file that happens to share a name with an ignored directory', () => {

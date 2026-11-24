@@ -161,12 +161,20 @@ button {
   width: 180px;
   min-height: 56px;
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
+  border-radius: 8px;
   border: 1px solid var(--vscode-panel-border, transparent);
   background-color: var(--vscode-editorWidget-background);
   color: var(--vscode-foreground);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   cursor: pointer;
+  transition:
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.project-node:hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transform: translateY(-1px);
 }
 
 .project-node--directory {
@@ -440,13 +448,21 @@ button {
   width: 200px;
   min-height: 56px;
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
+  border-radius: 8px;
   border: 1px solid var(--vscode-panel-border, transparent);
   background-color: var(--vscode-editorWidget-background);
   color: var(--vscode-foreground);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   cursor: pointer;
-  transition: opacity 120ms ease;
+  transition:
+    opacity 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.dependency-node:hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transform: translateY(-1px);
 }
 
 .dependency-node-row {
@@ -1365,4 +1381,354 @@ button {
 .insights-file-degree {
   color: var(--vscode-descriptionForeground);
   white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------
+ * Overview (Part 11) — a card-based dashboard, same visual language as
+ * .architecture-view/.insights-view (editorWidget-background cards,
+ * panel-border, descriptionForeground for secondary text) so it reads as
+ * part of the same app rather than a one-off style. Language-distribution
+ * bars are colored by *rank* (the list is always re-sorted by share before
+ * render), a fixed cycle through the theme's categorical chart colors —
+ * never colored by language identity, which would need an unbounded,
+ * ever-growing color table as new extensions show up.
+ * -------------------------------------------------------------------- */
+
+.overview-view {
+  height: 100%;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem 2rem;
+}
+
+.overview-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.overview-card {
+  padding: 0.9rem 1.1rem;
+  border-radius: 6px;
+  background-color: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.overview-card h3 {
+  margin: 0 0 0.7rem;
+  font-size: 0.8em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0.9rem;
+}
+
+.overview-grid .overview-card {
+  margin: 0;
+}
+
+.overview-card--wide {
+  grid-column: 1 / -1;
+}
+
+.overview-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.overview-label {
+  font-size: 0.8em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.overview-header-row h2 {
+  margin: 0.15rem 0 0;
+  font-size: 1.4rem;
+}
+
+.overview-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  text-align: right;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.overview-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.overview-quick-actions button {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-button-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground));
+  cursor: pointer;
+}
+
+.overview-quick-actions button:hover {
+  background-color: var(
+    --vscode-button-secondaryHoverBackground,
+    var(--vscode-button-hoverBackground)
+  );
+}
+
+/* Stat tiles — hero numbers, not a chart: a bold count plus a muted label,
+ * no encoded color (a raw count has no magnitude to compare it against). */
+.overview-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 0.6rem;
+}
+
+.overview-stats-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 4px;
+  background-color: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.overview-stats-grid strong {
+  font-size: 1.4rem;
+  line-height: 1.1;
+}
+
+.overview-stats-grid span {
+  font-size: 0.78em;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* Language distribution — a horizontal bar per language, ranked by share.
+ * Bars are 6px, rounded, anchored to the track's start; labels stay in
+ * text tokens, only the fill carries the rank color. */
+.overview-language-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.overview-language-label-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85em;
+  margin-bottom: 0.2rem;
+}
+
+.overview-language-label-row span:last-child {
+  color: var(--vscode-descriptionForeground);
+}
+
+.overview-language-track {
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+  overflow: hidden;
+}
+
+.overview-language-fill {
+  height: 100%;
+  border-radius: 3px;
+  background-color: var(--vscode-charts-blue, #3b82f6);
+}
+
+/* Fixed rank -> hue cycle, matching the chart colors already used for
+ * dependency-node relations and architecture confidence elsewhere in this
+ * stylesheet, so Overview reads as the same design language. */
+.overview-language-row:nth-child(6n + 2) .overview-language-fill {
+  background-color: var(--vscode-charts-green, #22c55e);
+}
+.overview-language-row:nth-child(6n + 3) .overview-language-fill {
+  background-color: var(--vscode-charts-orange, #f59e0b);
+}
+.overview-language-row:nth-child(6n + 4) .overview-language-fill {
+  background-color: var(--vscode-charts-purple, #a855f7);
+}
+.overview-language-row:nth-child(6n + 5) .overview-language-fill {
+  background-color: var(--vscode-charts-yellow, #e2a336);
+}
+.overview-language-row:nth-child(6n + 6) .overview-language-fill {
+  background-color: var(--vscode-charts-red, #e5484d);
+}
+
+/* Project areas / entry points / connected modules — a clickable name on
+ * the left, a muted metric on the right, same row shape as
+ * .insights-cycle-item for visual consistency. */
+.overview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.overview-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  background-color: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-panel-border, transparent);
+  font-size: 0.85em;
+}
+
+.overview-list--compact li {
+  padding: 0.3rem 0.5rem;
+}
+
+.overview-list li button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground, var(--vscode-foreground));
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-list li button:hover {
+  text-decoration: underline;
+}
+
+.overview-list li > span {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.overview-summary-block {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.overview-summary-block strong {
+  font-size: 1.3rem;
+}
+
+.overview-summary-block span {
+  font-size: 0.8em;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--vscode-badge-background, var(--vscode-button-background));
+  color: var(--vscode-badge-foreground, var(--vscode-button-foreground));
+}
+
+.overview-card p {
+  margin: 0.4rem 0 0;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.overview-card > button {
+  margin-top: 0.7rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-secondaryBackground, var(--vscode-button-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground));
+  cursor: pointer;
+}
+
+.overview-card > button:hover {
+  background-color: var(
+    --vscode-button-secondaryHoverBackground,
+    var(--vscode-button-hoverBackground)
+  );
+}
+
+.overview-recommendations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.overview-recommendations button {
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.85em;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 4px;
+  background-color: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.overview-recommendations button:hover {
+  background-color: var(--vscode-list-hoverBackground);
+  border-color: var(--vscode-focusBorder);
+}
+
+.overview-current-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.overview-current-file > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.overview-current-file > div:first-child span {
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-current-file > div:nth-child(2) {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.overview-current-file button {
+  flex: none;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+}
+
+.overview-current-file button:hover {
+  background-color: var(--vscode-button-hoverBackground);
 }

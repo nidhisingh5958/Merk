@@ -158,7 +158,7 @@ export function OverviewView({
                   <button type="button" onClick={() => onModeChange('structure')}>
                     {area.name}
                   </button>
-                  <span>{area.size} files</span>
+                  <span>{area.sourceFiles} source files</span>
                 </li>
               ))}
             </ul>

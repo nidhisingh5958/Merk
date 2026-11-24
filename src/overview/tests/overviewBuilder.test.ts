@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { buildCleanArchitectureAnalysis } from '../../health/tests/fixtures';
-import { buildHubAndCycleProject } from '../../health/tests/fixtures';
+import {
+  buildCleanArchitectureAnalysis,
+  buildHubAndCycleProject,
+  dirNode,
+  fileNode,
+  projectRoot,
+} from '../../health/tests/fixtures';
 import { buildProjectOverview } from '../overviewBuilder';
+
+function emptyScanResult(root: ReturnType<typeof projectRoot>) {
+  return {
+    roots: [root],
+    stats: { fileCount: 0, directoryCount: 0, symlinkCount: 0, errorCount: 0, durationMs: 0 },
+    errors: [],
+    scannedAt: new Date().toISOString(),
+  };
+}
 
 describe('buildProjectOverview', () => {
   it('captures project identity, stats, and architecture summary', () => {
@@ -210,5 +224,61 @@ describe('buildProjectOverview', () => {
     expect(overview.importantModules.some((module) => module.path.includes('AuthService'))).toBe(
       true,
     );
+  });
+
+  it('ranks project areas by recognized source file count, not raw file count', () => {
+    // "data" has far more total files than "src", but none of them are
+    // recognized source code (detectLanguage only knows ts/js/py/dart) —
+    // exactly the data-dump-dominates-Project-Areas problem this guards
+    // against. "src" must still rank first.
+    const root = projectRoot([
+      dirNode('root:data', 'data', 'data', [
+        fileNode('root:data/a.parquet', 'a.parquet', 'data/a.parquet'),
+        fileNode('root:data/b.parquet', 'b.parquet', 'data/b.parquet'),
+        fileNode('root:data/c.csv', 'c.csv', 'data/c.csv'),
+        fileNode('root:data/d.db', 'd.db', 'data/d.db'),
+        fileNode('root:data/e.tif', 'e.tif', 'data/e.tif'),
+      ]),
+      dirNode('root:src', 'src', 'src', [
+        fileNode('root:src/index.ts', 'index.ts', 'src/index.ts'),
+        fileNode('root:src/app.ts', 'app.ts', 'src/app.ts'),
+      ]),
+    ]);
+
+    const overview = buildProjectOverview({
+      tree: emptyScanResult(root),
+      graph: undefined,
+      architectureAnalysis: undefined,
+      healthAnalysis: undefined,
+    });
+
+    // "data" is filtered out entirely (zero recognized source files); the
+    // project root itself also has 2 descendant source files (the ones
+    // under src/) and legitimately ties with src, but "data" must never
+    // appear despite being the largest directory by raw file count.
+    expect(overview.projectAreas.map((a) => a.name)).not.toContain('data');
+    expect(overview.projectAreas.find((a) => a.name === 'src')?.sourceFiles).toBe(2);
+  });
+
+  it('does not flag a vendored file that merely contains "main" in its name as a likely entry point', () => {
+    const root = projectRoot([
+      fileNode('root:main.py', 'main.py', 'main.py'),
+      dirNode('root:vendor', 'vendor', 'vendor', [
+        fileNode(
+          'root:vendor/pydevd_frame_eval_main.py',
+          'pydevd_frame_eval_main.py',
+          'vendor/pydevd_frame_eval_main.py',
+        ),
+      ]),
+    ]);
+
+    const overview = buildProjectOverview({
+      tree: emptyScanResult(root),
+      graph: undefined,
+      architectureAnalysis: undefined,
+      healthAnalysis: undefined,
+    });
+
+    expect(overview.entryPoints.map((e) => e.path)).toEqual(['main.py']);
   });
 });

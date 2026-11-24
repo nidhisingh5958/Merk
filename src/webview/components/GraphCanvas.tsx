@@ -125,12 +125,14 @@ function GraphCanvasInner({
       <MiniMap
         pannable
         zoomable
+        style={{ width: 140, height: 100 }}
         nodeColor={(node) =>
           (node.data as GraphNodeData).type === 'directory'
             ? 'var(--vscode-charts-blue, #3b82f6)'
             : 'var(--vscode-charts-green, #22c55e)'
         }
-        maskColor="rgba(0, 0, 0, 0.35)"
+        nodeStrokeWidth={0}
+        maskColor="rgba(0, 0, 0, 0.25)"
       />
     </ReactFlow>
   );

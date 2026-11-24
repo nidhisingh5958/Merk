@@ -21,6 +21,14 @@ export const DEFAULT_IGNORED_DIRECTORY_NAMES: readonly string[] = [
   'coverage',
   '__pycache__',
   'target',
+  // Python virtual environments — the ecosystem-standard names created by
+  // `python -m venv .venv` / `venv`. Left unignored, a venv's bundled
+  // third-party packages (easily tens of thousands of files) get scanned,
+  // analyzed, and surfaced in Overview/Architecture right alongside the
+  // user's own code — exactly the noise node_modules is already excluded
+  // for, just for a different ecosystem.
+  '.venv',
+  'venv',
 ];
 
 export interface IgnoreRuleSet {

@@ -71,6 +71,13 @@ async function buildWebview(ctx) {
     platform: 'browser',
     target: 'es2022',
     format: 'iife',
+    // Matches tsconfig.webview.json's "jsx": "react-jsx" — the automatic
+    // runtime, where source files never `import React` themselves.
+    // esbuild's own default JSX transform is the classic one
+    // (React.createElement calls assuming a React import already in
+    // scope), so without this it emits a dangling `React` reference that
+    // ReferenceErrors at runtime in the webview.
+    jsx: 'automatic',
     sourcemap: !production,
     minify: production,
     logLevel: watch ? 'silent' : 'info',
