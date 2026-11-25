@@ -108,6 +108,27 @@ button {
   cursor: pointer;
 }
 
+.toolbar-layout-toggle {
+  display: flex;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.toolbar-layout-toggle button {
+  border: none;
+  border-radius: 0;
+}
+
+.toolbar-layout-toggle button + button {
+  border-left: 1px solid var(--vscode-button-border, transparent);
+}
+
+.toolbar-layout-toggle-button--active {
+  background-color: var(--vscode-button-background) !important;
+  color: var(--vscode-button-foreground) !important;
+}
+
 .toolbar-actions button:hover {
   background-color: var(
     --vscode-button-secondaryHoverBackground,

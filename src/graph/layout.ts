@@ -1,4 +1,4 @@
-import { stratify, tree } from 'd3-hierarchy';
+import { stratify, tree, type HierarchyNode } from 'd3-hierarchy';
 import type { GraphData, GraphNodeData, LayoutResult, NodePosition } from './types';
 
 /**
@@ -57,36 +57,16 @@ export function computeTreeLayout(graph: GraphData, options: LayoutOptions = {})
   const dy = opts.nodeHeight + opts.levelSpacing;
 
   const positions = new Map<string, NodePosition>();
-  if (graph.nodes.length === 0) {
+  const forest = groupIntoForest(graph);
+  if (!forest) {
     return positions;
   }
-
-  const childrenByParent = new Map<string | typeof TOP_LEVEL, GraphNodeData[]>();
-  for (const node of graph.nodes) {
-    const key = node.parentId ?? TOP_LEVEL;
-    const siblings = childrenByParent.get(key);
-    if (siblings) {
-      siblings.push(node);
-    } else {
-      childrenByParent.set(key, [node]);
-    }
-  }
-
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const roots = childrenByParent.get(TOP_LEVEL) ?? [];
 
   const treeLayout = tree<GraphNodeData>().nodeSize([dx, dy]);
   let cursorX = 0;
 
-  for (const root of roots) {
-    const subtreeNodes = collectSubtree(root.id, childrenByParent, byId);
-
-    const hierarchyRoot = stratify<GraphNodeData>()
-      .id((d) => d.id)
-      .parentId((d) => d.parentId)(subtreeNodes);
-
-    const laidOut = treeLayout(hierarchyRoot);
-    const descendants = laidOut.descendants();
+  for (const hierarchyRoot of forest) {
+    const descendants = treeLayout(hierarchyRoot).descendants();
 
     let minX = Infinity;
     let maxX = -Infinity;
@@ -104,6 +84,112 @@ export function computeTreeLayout(graph: GraphData, options: LayoutOptions = {})
   }
 
   return positions;
+}
+
+export type RadialLayoutOptions = {
+  /** Radial distance between depth levels (rings). */
+  levelSpacing?: number;
+  /** Horizontal gap between independent workspace-root circles. */
+  rootSpacing?: number;
+};
+
+const RADIAL_DEFAULTS: Required<RadialLayoutOptions> = {
+  levelSpacing: 140,
+  rootSpacing: 160,
+};
+
+/**
+ * The same tree structure as computeTreeLayout, laid out radially instead
+ * of top-down: the root at the center, each depth level on its own ring,
+ * siblings spread around the full circle — d3-hierarchy's own documented
+ * recipe for a radial tree (`tree().size([2*Math.PI, radius])`, then
+ * polar-to-Cartesian), reusing the exact same stratify/forest step
+ * computeTreeLayout does, since the only thing that differs is what
+ * happens to each node's (x, y) once d3 has computed it.
+ *
+ * d3's `tree()` scales the whole tree to fit the given angular/radial
+ * size, so more nodes at a given depth means tighter angular spacing
+ * automatically — never an overlap-by-construction the way a fixed
+ * per-node angular step would risk for a very wide tree.
+ */
+export function computeRadialTreeLayout(
+  graph: GraphData,
+  options: RadialLayoutOptions = {},
+): LayoutResult {
+  const opts = { ...RADIAL_DEFAULTS, ...options };
+
+  const positions = new Map<string, NodePosition>();
+  const forest = groupIntoForest(graph);
+  if (!forest) {
+    return positions;
+  }
+
+  let cursorX = 0;
+
+  for (const hierarchyRoot of forest) {
+    const maxDepth = hierarchyRoot.height;
+    const radius = Math.max(1, maxDepth) * opts.levelSpacing;
+    const treeLayout = tree<GraphNodeData>().size([2 * Math.PI, radius]);
+    const descendants = treeLayout(hierarchyRoot).descendants();
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (const point of descendants) {
+      const angle = point.x - Math.PI / 2;
+      const cartesianX = point.y * Math.cos(angle);
+      const cartesianY = point.y * Math.sin(angle);
+      positions.set(point.data.id, { x: cartesianX, y: cartesianY });
+      minX = Math.min(minX, cartesianX);
+      maxX = Math.max(maxX, cartesianX);
+    }
+
+    // Unlike computeTreeLayout's left-aligned bounding box, a radial
+    // layout's natural anchor is the root itself, whose pre-shift position
+    // is always exactly (0, 0) (radius 0 at any angle) — so each circle is
+    // centered at `cursorX`, not left-aligned there. minX/maxX are only
+    // needed to size the gap before the *next* circle.
+    if (cursorX !== 0) {
+      for (const point of descendants) {
+        const current = positions.get(point.data.id)!;
+        positions.set(point.data.id, { x: current.x + cursorX, y: current.y });
+      }
+    }
+
+    cursorX += maxX - minX + opts.rootSpacing;
+  }
+
+  return positions;
+}
+
+/** Groups `graph.nodes` by parentId and stratifies each workspace-root's
+ * subtree into a d3 hierarchy — the structural step both layouts share;
+ * only what each does with the resulting (x, y) differs. Returns null for
+ * an empty graph, the shared "nothing to lay out" case. */
+function groupIntoForest(graph: GraphData): HierarchyNode<GraphNodeData>[] | null {
+  if (graph.nodes.length === 0) {
+    return null;
+  }
+
+  const childrenByParent = new Map<string | typeof TOP_LEVEL, GraphNodeData[]>();
+  for (const node of graph.nodes) {
+    const key = node.parentId ?? TOP_LEVEL;
+    const siblings = childrenByParent.get(key);
+    if (siblings) {
+      siblings.push(node);
+    } else {
+      childrenByParent.set(key, [node]);
+    }
+  }
+
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const roots = childrenByParent.get(TOP_LEVEL) ?? [];
+
+  return roots.map((root) => {
+    const subtreeNodes = collectSubtree(root.id, childrenByParent, byId);
+    return stratify<GraphNodeData>()
+      .id((d) => d.id)
+      .parentId((d) => d.parentId)(subtreeNodes);
+  });
 }
 
 function collectSubtree(

@@ -13,11 +13,13 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { GraphNodeData } from '../../graph';
+import { FloatingEdge } from './edges/FloatingEdge';
 import { ProjectGraphNode, type ProjectGraphNodeData } from './nodes/ProjectGraphNode';
 
 // Defined once at module scope: React Flow warns (and pays a real perf
-// cost) if `nodeTypes` is a fresh object on every render.
+// cost) if `nodeTypes`/`edgeTypes` are a fresh object on every render.
 const nodeTypes = { projectNode: ProjectGraphNode };
+const edgeTypes = { floating: FloatingEdge };
 
 /** A request to fit the view, either to everything or to a specific set of
  * nodes. `nonce` makes repeated identical requests (e.g. clicking "Fit
@@ -107,6 +109,7 @@ function GraphCanvasInner({
       nodes={styledNodes}
       edges={edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       onNodeClick={handleNodeClick}
       onPaneClick={handlePaneClick}
       defaultEdgeOptions={{ type: 'smoothstep' }}

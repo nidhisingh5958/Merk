@@ -1,3 +1,5 @@
+export type GraphLayoutMode = 'tree' | 'radial';
+
 interface ToolbarProps {
   searchTerm: string;
   onSearchChange: (value: string) => void;
@@ -9,6 +11,10 @@ interface ToolbarProps {
    * directory), rather than duplicating this component per mode. */
   onExpandAll?: () => void;
   onCollapseAll?: () => void;
+  /** Structure-mode only, same reasoning — omit both to hide the layout
+   * toggle entirely. */
+  layoutMode?: GraphLayoutMode;
+  onLayoutModeChange?: (mode: GraphLayoutMode) => void;
 }
 
 export function Toolbar({
@@ -19,6 +25,8 @@ export function Toolbar({
   onFitView,
   onExpandAll,
   onCollapseAll,
+  layoutMode,
+  onLayoutModeChange,
 }: ToolbarProps): JSX.Element {
   return (
     <div className="toolbar">
@@ -37,6 +45,24 @@ export function Toolbar({
         )}
       </div>
       <div className="toolbar-actions">
+        {layoutMode && onLayoutModeChange && (
+          <div className="toolbar-layout-toggle" role="group" aria-label="Graph layout">
+            <button
+              type="button"
+              className={layoutMode === 'tree' ? 'toolbar-layout-toggle-button--active' : ''}
+              onClick={() => onLayoutModeChange('tree')}
+            >
+              Tree
+            </button>
+            <button
+              type="button"
+              className={layoutMode === 'radial' ? 'toolbar-layout-toggle-button--active' : ''}
+              onClick={() => onLayoutModeChange('radial')}
+            >
+              Radial
+            </button>
+          </div>
+        )}
         <button type="button" onClick={onFitView}>
           Fit View
         </button>

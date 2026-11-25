@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ProjectNode, ProjectRoot, ScanResult } from '../../scanner/types';
 import { countByKey, searchItems, type SearchableItem } from '../../graph/navigation';
 import type { HealthAnalysisState } from '../hooks/useHealthAnalysis';
-import { useProjectGraph } from '../hooks/useProjectGraph';
+import { useProjectGraph, type ProjectGraphLayoutMode } from '../hooks/useProjectGraph';
 import { useGraphKeyboardShortcuts } from '../hooks/useGraphKeyboardShortcuts';
 import { findNodeHealthInfo } from '../utils/healthLookup';
 import { postMessageToHost } from '../vscodeApi';
@@ -99,6 +99,7 @@ export function GraphView({
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() =>
     defaultCollapsedIds(tree.roots),
   );
+  const [layoutMode, setLayoutMode] = useState<ProjectGraphLayoutMode>('tree');
   const [layerHighlightIds, setLayerHighlightIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -106,7 +107,7 @@ export function GraphView({
   const [nodeTypeFilter, setNodeTypeFilter] = useState<ReadonlySet<string> | null>(null);
   const [extensionFilter, setExtensionFilter] = useState<ReadonlySet<string> | null>(null);
 
-  const { nodes, edges, error } = useProjectGraph(tree.roots, collapsedIds);
+  const { nodes, edges, error } = useProjectGraph(tree.roots, collapsedIds, layoutMode);
 
   const directoryIds = useMemo(() => collectDirectoryIds(tree.roots), [tree.roots]);
 
@@ -258,6 +259,15 @@ export function GraphView({
     [directoryIds],
   );
   const handleFitView = useCallback(() => setFitViewRequest({ nonce: Date.now() }), []);
+
+  // Switching layout mode repositions every node completely — the
+  // viewport from the previous layout is meaningless afterward, so this
+  // re-fits automatically rather than leaving the user panned/zoomed into
+  // empty space.
+  useEffect(() => {
+    setFitViewRequest({ nonce: Date.now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutMode]);
   const handleSelectNode = useCallback((id: string | null) => setSelectedNodeId(id), []);
   const handleCloseDetails = useCallback(() => setSelectedNodeId(null), []);
 
@@ -347,6 +357,8 @@ export function GraphView({
         onFitView={handleFitView}
         onExpandAll={handleExpandAll}
         onCollapseAll={handleCollapseAll}
+        layoutMode={layoutMode}
+        onLayoutModeChange={setLayoutMode}
       />
       <div className="filter-bar">
         <GraphFilterPanel
