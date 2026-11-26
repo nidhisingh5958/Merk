@@ -4,8 +4,17 @@
   "description": "Visualize complex project structures as interactive graphs.",
   "version": "0.0.1",
   "publisher": "merk",
-  "private": true,
-  "license": "UNLICENSED",
+  "author": "Nidhi Singh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nidhisingh5958/Merk"
+  },
+  "bugs": {
+    "url": "https://github.com/nidhisingh5958/Merk/issues"
+  },
+  "homepage": "https://github.com/nidhisingh5958/Merk#readme",
+  "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.104.0",
     "node": ">=20.0.0"
