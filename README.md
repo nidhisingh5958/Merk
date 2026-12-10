@@ -24,6 +24,75 @@ Commands (Command Palette): `Merk: Open Graph View`, `Focus Current File`,
 `Show Dependencies/Dependents of Current File`, `Reset Graph Filters`, `Ask Merk`, and
 `Set/Clear OpenAI API Key` (stored via VS Code `SecretStorage`, never in settings).
 
+## User flow
+
+```mermaid
+flowchart TD
+    Start(["Open Merk Graph View"]):::terminal
+    AlreadyOpen{"Panel already open?"}
+    Reveal["Reveal existing panel"]:::step
+    Boot["Webview loads"]:::step
+    Scan["Scan workspace"]:::step
+    HasRoots{"Workspace folder open?"}
+    NoWorkspace["Show: no workspace open"]:::step
+    Overview["Overview"]:::hub
+
+    Start --> AlreadyOpen
+    AlreadyOpen -- Yes --> Reveal --> Overview
+    AlreadyOpen -- No --> Boot --> Scan --> HasRoots
+    HasRoots -- No --> NoWorkspace
+    HasRoots -- Yes --> Overview
+
+    Overview --> Structure["Structure"]:::hub
+    Overview --> Dependencies["Dependencies"]:::hub
+    Overview --> Architecture["Architecture"]:::hub
+    Overview --> Insights["Insights"]:::hub
+    Overview --> AskMerk["Ask Merk"]:::hub
+
+    Structure --> SExplore["Explore collapsible tree graph<br/>(Tree or Radial layout)"]:::step
+    SExplore --> SSelect["Select a node"]:::step
+    SSelect --> SDetails["Node details panel"]:::step
+    SDetails --> SActions["Open file / reveal in explorer /<br/>focus / ask Merk about it"]:::step
+
+    Dependencies --> DCached{"Already analyzed?"}
+    DCached -- No --> DAnalyze["Parse imports, resolve,<br/>detect cycles"]:::step --> DView
+    DCached -- Yes --> DView["Dependency graph view"]:::step
+    DView --> DExplore["Search / filter / focus depth /<br/>find path"]:::step
+    DExplore --> SDetails
+
+    Architecture --> ACached{"Already analyzed?"}
+    ACached -- No --> AAnalyze["Detect framework,<br/>classify pattern"]:::step --> AView
+    ACached -- Yes --> AView["Layers, warnings, alternatives"]:::step
+
+    Insights --> IHealth["Coupling, hotspots, cycles,<br/>orphans, health score"]:::step
+    IHealth --> IRecs["Recommendations"]:::step
+    IRecs -.-> Structure
+    IRecs -.-> Dependencies
+
+    AskMerk --> AQuestion["Ask a question"]:::step
+    AQuestion --> ASource{"Include source context?"}
+    ASource -- Yes --> ARead["Read selected file + neighbors<br/>(secret-filtered)"]:::step --> ASend
+    ASource -- No --> ASend["Send question + graph data<br/>to AI provider"]:::step
+    ASend --> AOk{"Response OK?"}
+    AOk -- Yes --> AAnswer["Show answer + references"]:::step
+    AOk -- No --> AError["Show error message"]:::step
+
+    EditFile(["Edit a file in VS Code"]):::terminal
+    EditFile --> Watch["Watcher debounces change batch"]:::step
+    Watch --> UpdateAll["Update tree / dependency graph /<br/>architecture / health (if active)"]:::step
+    UpdateAll -.-> Overview
+
+    ClosePanel(["Close panel"]):::terminal
+    Overview -.-> ClosePanel
+
+    classDef terminal fill:#000000,color:#ffffff,stroke:#000000,stroke-width:1px;
+    classDef hub fill:#000000,color:#ffffff,stroke:#000000,stroke-width:1px;
+    classDef step fill:#e6e6e6,color:#000000,stroke:#999999,stroke-width:1px;
+```
+
+Renders natively on GitHub and in VS Code's Markdown preview — no image asset to keep in sync. Update this
+diagram alongside `GraphViewPanel.ts`/`MerkWorkspace.tsx` if the lazy-analysis flow or tab set ever changes.
+
 ## Project structure
 
 ```
