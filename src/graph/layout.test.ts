@@ -122,7 +122,11 @@ describe('computeTreeLayout — multi-root workspaces', () => {
   });
 });
 
-const RADIAL_OPTIONS = { levelSpacing: 100 };
+// A negligible nodeWidth/siblingSpacing keeps these fixtures' small sibling
+// counts well under minLevelSpacing's required radius, so depth placement
+// is exactly `depth * minLevelSpacing` — the ring-circumference-scaling
+// behavior itself gets its own dedicated tests further down.
+const RADIAL_OPTIONS = { minLevelSpacing: 100, nodeWidth: 1, siblingSpacing: 1 };
 
 function radiusOf(position: { x: number; y: number }, origin = { x: 0, y: 0 }): number {
   return Math.hypot(position.x - origin.x, position.y - origin.y);
@@ -233,5 +237,56 @@ describe('computeRadialTreeLayout — multi-root workspaces', () => {
     // Each child still sits exactly one ring out from its *own* root center.
     expect(radiusOf(positions.get('root-a/x')!, rootA)).toBeCloseTo(100);
     expect(radiusOf(positions.get('root-b/y')!, rootB)).toBeCloseTo(100);
+  });
+});
+
+describe('computeRadialTreeLayout — ring circumference scales with sibling count', () => {
+  it('gives a ring with many siblings a larger radius than minLevelSpacing alone would produce', () => {
+    // 20 real-sized (180px) siblings is exactly the shape that overlapped
+    // catastrophically before this was fixed: a fixed depth*levelSpacing
+    // radius has no notion of how many ~180px-wide cards must share one
+    // ring's circumference.
+    const siblingIds = Array.from({ length: 20 }, (_, i) => `child-${i}`);
+    const graph: GraphData = {
+      nodes: [node('root', null, 0), ...siblingIds.map((id) => node(id, 'root', 1))],
+      edges: [],
+    };
+
+    const opts = { minLevelSpacing: 100, nodeWidth: 180, siblingSpacing: 32 };
+    const positions = computeRadialTreeLayout(graph, opts);
+    const radius = radiusOf(positions.get(siblingIds[0])!);
+
+    const expectedRadius = (siblingIds.length * (opts.nodeWidth + opts.siblingSpacing)) / (2 * Math.PI);
+    expect(radius).toBeCloseTo(expectedRadius);
+    expect(radius).toBeGreaterThan(opts.minLevelSpacing);
+
+    // Every sibling card now has at least nodeWidth + siblingSpacing of
+    // arc length available on its ring — the actual anti-overlap guarantee.
+    const circumference = 2 * Math.PI * radius;
+    expect(circumference / siblingIds.length).toBeGreaterThanOrEqual(opts.nodeWidth + opts.siblingSpacing - 0.01);
+  });
+
+  it('never lets a sparser deeper ring sit closer to center than the crowded ring inside it', () => {
+    // depth 1 has 20 siblings (large required radius); depth 2 has just 1
+    // child of the first depth-1 sibling (tiny required radius on its
+    // own) — the deeper ring must still clear the crowded one outward,
+    // not collapse to a smaller radius just because it's less crowded.
+    const siblingIds = Array.from({ length: 20 }, (_, i) => `child-${i}`);
+    const graph: GraphData = {
+      nodes: [
+        node('root', null, 0),
+        ...siblingIds.map((id) => node(id, 'root', 1)),
+        node('grandchild', 'child-0', 2),
+      ],
+      edges: [],
+    };
+
+    const opts = { minLevelSpacing: 100, nodeWidth: 180, siblingSpacing: 32 };
+    const positions = computeRadialTreeLayout(graph, opts);
+
+    const depth1Radius = radiusOf(positions.get(siblingIds[0])!);
+    const depth2Radius = radiusOf(positions.get('grandchild')!);
+
+    expect(depth2Radius).toBeGreaterThanOrEqual(depth1Radius + opts.minLevelSpacing - 0.01);
   });
 });

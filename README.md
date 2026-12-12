@@ -177,3 +177,14 @@ npm install
   so they're never sent to an external provider.
 - **API keys never touch source or settings**: the OpenAI key is written only to VS Code
   `SecretStorage` via dedicated commands, never to `package.json`/`settings.json`.
+
+## Contributing
+
+Contributions are welcome! Whether you want to report a bug, suggest a feature, improve documentation, or submit a pull request, please see [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, architectural guidelines, and pull request instructions.
+
+- Report bugs or propose features via [GitHub Issues](https://github.com/nidhisingh5958/Merk/issues).
+- Before opening a pull request, verify your changes with `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`, and `npm run compile`.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

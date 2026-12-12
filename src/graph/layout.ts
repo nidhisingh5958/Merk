@@ -87,30 +87,45 @@ export function computeTreeLayout(graph: GraphData, options: LayoutOptions = {})
 }
 
 export type RadialLayoutOptions = {
-  /** Radial distance between depth levels (rings). */
-  levelSpacing?: number;
+  /** Assumed rendered node width, used to size each ring's circumference
+   * so real (non-point-sized) node cards sharing a ring don't overlap. */
+  nodeWidth?: number;
+  /** Extra gap between adjacent siblings' cards on the same ring. */
+  siblingSpacing?: number;
+  /** Minimum radial distance between one ring and the next, regardless of
+   * how few nodes either ring holds. */
+  minLevelSpacing?: number;
   /** Horizontal gap between independent workspace-root circles. */
   rootSpacing?: number;
 };
 
 const RADIAL_DEFAULTS: Required<RadialLayoutOptions> = {
-  levelSpacing: 140,
+  nodeWidth: 180,
+  siblingSpacing: 32,
+  minLevelSpacing: 140,
   rootSpacing: 160,
 };
 
 /**
  * The same tree structure as computeTreeLayout, laid out radially instead
  * of top-down: the root at the center, each depth level on its own ring,
- * siblings spread around the full circle — d3-hierarchy's own documented
- * recipe for a radial tree (`tree().size([2*Math.PI, radius])`, then
- * polar-to-Cartesian), reusing the exact same stratify/forest step
- * computeTreeLayout does, since the only thing that differs is what
- * happens to each node's (x, y) once d3 has computed it.
+ * siblings spread around the full circle.
  *
- * d3's `tree()` scales the whole tree to fit the given angular/radial
- * size, so more nodes at a given depth means tighter angular spacing
- * automatically — never an overlap-by-construction the way a fixed
- * per-node angular step would risk for a very wide tree.
+ * d3-hierarchy's textbook radial-tree recipe (`tree().size([2*Math.PI,
+ * radius])`, then polar-to-Cartesian) is deliberately *not* used verbatim
+ * here: that recipe only manages *angular* spacing between zero-size
+ * points — it has no notion of how wide a real rendered node card is, so
+ * a ring with many siblings and a ring with one sibling get the *same*
+ * radius (purely `depth * levelSpacing`), and real ~180px-wide cards on a
+ * crowded ring overlap catastrophically (confirmed visually: 18 siblings
+ * on one small-radius ring rendered as an unreadable stack).
+ *
+ * Instead, d3's `tree()` is used only for its angle assignment (`point.x`
+ * — still the right tool for "spread N siblings evenly, clustered by
+ * parent"); the radius for each depth is computed separately, sized to
+ * the *circumference* actually needed to fit that depth's node count
+ * without overlap, and clamped to be monotonically non-decreasing with
+ * depth so rings never cross.
  */
 export function computeRadialTreeLayout(
   graph: GraphData,
@@ -128,16 +143,37 @@ export function computeRadialTreeLayout(
 
   for (const hierarchyRoot of forest) {
     const maxDepth = hierarchyRoot.height;
-    const radius = Math.max(1, maxDepth) * opts.levelSpacing;
-    const treeLayout = tree<GraphNodeData>().size([2 * Math.PI, radius]);
+    const allDescendants = hierarchyRoot.descendants();
+
+    const countByDepth = new Map<number, number>();
+    for (const node of allDescendants) {
+      countByDepth.set(node.depth, (countByDepth.get(node.depth) ?? 0) + 1);
+    }
+
+    const cardSpan = opts.nodeWidth + opts.siblingSpacing;
+    const radiusByDepth = new Map<number, number>([[0, 0]]);
+    let previousRadius = 0;
+    for (let depth = 1; depth <= maxDepth; depth++) {
+      const siblingCount = countByDepth.get(depth) ?? 1;
+      const requiredCircumference = siblingCount * cardSpan;
+      const requiredRadius = requiredCircumference / (2 * Math.PI);
+      const radius = Math.max(previousRadius + opts.minLevelSpacing, requiredRadius);
+      radiusByDepth.set(depth, radius);
+      previousRadius = radius;
+    }
+
+    // Only `point.x` (the angle) is used from d3's own layout — the second
+    // `size` dimension is irrelevant since the radius is substituted below.
+    const treeLayout = tree<GraphNodeData>().size([2 * Math.PI, 1]);
     const descendants = treeLayout(hierarchyRoot).descendants();
 
     let minX = Infinity;
     let maxX = -Infinity;
     for (const point of descendants) {
       const angle = point.x - Math.PI / 2;
-      const cartesianX = point.y * Math.cos(angle);
-      const cartesianY = point.y * Math.sin(angle);
+      const radius = radiusByDepth.get(point.depth) ?? 0;
+      const cartesianX = radius * Math.cos(angle);
+      const cartesianY = radius * Math.sin(angle);
       positions.set(point.data.id, { x: cartesianX, y: cartesianY });
       minX = Math.min(minX, cartesianX);
       maxX = Math.max(maxX, cartesianX);

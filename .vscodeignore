@@ -1,5 +1,7 @@
 .git/**
+.github/**
 .vscode/**
+CONTRIBUTING.md
 src/**
 scratch/**
 esbuild.js
