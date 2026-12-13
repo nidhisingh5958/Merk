@@ -105,7 +105,7 @@
             "ollama"
           ],
           "default": "openai",
-          "description": "Which AI provider Ask Merk uses. Neither provider is assumed to be configured or installed."
+          "description": "Which AI provider Ask Merk uses. For OpenAI, set your API key via the 'Merk: Set OpenAI API Key' command in the Command Palette (stored in VS Code SecretStorage, not settings). Neither provider is assumed to be configured or installed."
         },
         "merk.ai.model": {
           "type": "string",

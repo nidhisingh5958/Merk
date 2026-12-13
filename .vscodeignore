@@ -2,6 +2,7 @@
 .github/**
 .vscode/**
 CONTRIBUTING.md
+video/**
 src/**
 scratch/**
 esbuild.js

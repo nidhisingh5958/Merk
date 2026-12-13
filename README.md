@@ -20,9 +20,17 @@ alternative to the traditional file explorer for understanding large, unfamiliar
 - A `WorkspaceWatcher` keeps the graph in sync as files change, with debounced incremental
   re-analysis rather than a full rescan.
 
-Commands (Command Palette): `Merk: Open Graph View`, `Focus Current File`,
-`Show Dependencies/Dependents of Current File`, `Reset Graph Filters`, `Ask Merk`, and
-`Set/Clear OpenAI API Key` (stored via VS Code `SecretStorage`, never in settings).
+Commands (Command Palette): `Merk: Open Graph View`, `Merk: Focus Current File`,
+`Merk: Show Dependencies of Current File`, `Merk: Show Dependents of Current File`,
+`Merk: Reset Graph Filters`, `Merk: Ask Merk`, `Merk: Set OpenAI API Key`, and
+`Merk: Clear OpenAI API Key` (keys are stored via VS Code `SecretStorage`, never in settings).
+
+## Configuring Ask Merk
+
+Ask Merk supports **OpenAI** (default) and **local Ollama**:
+
+- **OpenAI:** There is no API key field in VS Code Settings. Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`), run **`Merk: Set OpenAI API Key`**, and paste your key into the masked prompt (it is stored in VS Code `SecretStorage`). To remove it later, run **`Merk: Clear OpenAI API Key`**. You can optionally change the model via `merk.ai.model` (defaults to `gpt-4o-mini`).
+- **Ollama (local):** Set `merk.ai.provider` to `"ollama"` in VS Code Settings. Optionally configure `merk.ai.model` (defaults to `llama3`) and `merk.ai.ollamaEndpoint` (defaults to `http://localhost:11434`).
 
 ## User flow
 
